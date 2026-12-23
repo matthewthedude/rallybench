@@ -11,7 +11,7 @@ What the car does to its surroundings, and the cameras that show it from outside
 | `src/render/wgsl/outside_wheels.wgsl` | wheels in motion |
 | `src/render/wgsl/outside_tracks.wgsl`, `outside_tracks_draw.wgsl` | reading and writing the tracks |
 | `src/render/ghost.ts`, `src/render/wgsl/ghost.wgsl` | the world part `ghost`: the car of the best run |
-| `src/game/cameras.ts` | chase camera, tripods beside the road (`SHOTS`), menu (`MENU`, `POSTER`) |
+| `src/game/cameras.ts` | chase camera, tripods beside the road (`SHOTS`), menu (`MENU`, `POSTER`); the numbers of each stage are in `src/stages/<name>.ts` |
 | `test/outside.html` | the whole game with a version of these files under work |
 
 There is no pipeline and no asset: everything is worked out from a few numbers of the car.

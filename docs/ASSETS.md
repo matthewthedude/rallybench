@@ -107,6 +107,26 @@ The first cell begins at −300 m (`meta.firstCell` = −30, 221 cells of `meta.
 
 ---
 
+## `bealach/` – files of the second stage
+
+Made by `pipeline/bealach` ([stages.md](stages.md)). `track.pack`, `road.pack`, `land.pack`, `scatter.pack`, `litter.pack`, `props.pack`, `light.pack`, `ground_light.avif`, `sky/evening.pack` and `sun/` have the formats of the first stage; the reader finds sizes and units in the `meta`. `ui/still.avif`, behind the loading screen, is a picture of the running game (1920 x 1080).
+What differs: `track.pack` counts `h_land` in 1 mm (`meta.land.unit`); in `land.pack` the fourth number of the position says what lies there, above 0 bare rock, below 0 shingle; `litter.pack` holds shapes for one place only (`cut_00` … `cut_24`, the rock beside the road, 14 m each) and, unchanged, the small shapes of the first stage's `litter.pack`; a shape with a name that `veg.pack` has too takes its place (`bracken_a` … `bracken_c`). `props.pack` uses the pictures of the first stage.
+
+**`bealach/hills.pack`**: the land from 122 m beside the road to the horizon, one mesh without levels of detail.
+* `vb` u16 `[verts, 4]`: x, y in cells (`meta.x0`, `meta.y0`, `meta.cell`), z between `meta.z0` and `meta.z1`, free. `ib` u32. `chunks` f32 `[n, 8]`: first index, count, box lo xyz, box hi xyz; from `meta.under` on they are strips below the ground of the stage.
+* Far trees: `tree` 16 bytes each: foot xyz f32, then u8 height / 0.1 m, turn (256 = full circle), tone, 1 = stands beside the stage and only appears from 296 m. `tree_groups` f32 `[n, 8]`: first tree, count, shape, that same mark, ball xyz and radius. `tree_vb` 16 bytes: xyz f32, colour unorm8x4; `tree_ib` u32; `meta.trees.shapes[shape * 3 + level]` = first index, count, first vertex.
+
+**`bealach/hills_maps.avif`**: seven square layers (`meta.layers`) of 2048². Six show the land from above, two sizes each (`meta.maps`: 2 m and 8 m per texel): ground (heather, bog, rock, green), shape (normal x and y, scree, bracken), light (open sky, share of the first and of the second sun, trees). The land beside the road reads them too, so that near and far have the same colours. The seventh is no map: 40 m of bedded sandstone that repeat in both directions (slope along the wall and upwards, colour, light in the corners), for all steep rock (`pipeline/bealach/assets/rockface.py`; new alone with `make_hills.py only=rock`).
+**`bealach/hills_sea.avif`**: two layers (`meta.sea`: 2 m and 16 m per texel): distance to the shore (.5 = shore, 48 m wide), square root of depth / 36 m, shelter from the swell, square root of the height of the land.
+
+**`bealach/village.pack`** + `village_base.avif`, `village_nrm.avif`, `village_orm.avif`: houses, quay, boats, gear.
+* `vb` 24 bytes: `uint16x4` place in the box of the object, material << 10 | share of the sky seen past the object itself · `snorm16x2` normal oct16 · `snorm8x4` tangent oct8, sign of the bitangent, radius of a rope / 0.5 mm · `snorm16x2` uv, 32 tiles · `unorm8x4` tint sRGB, grime (glass: curtain, how far it is drawn, light in the room, number).
+* `wh` i16 `[verts, 4]`: s · 20, d · 200, height above the ground · 100, number of the object: where the vertex takes its light from the volumes. `ib` u32.
+* `meta.nodes = [{name, lo, size, image, bob, draws}]`: box, whether it stands in the image behind the finish, how a boat rises and falls, first index and count for each of three levels (`meta.lodDistance`).
+* Pictures: 12 layers, order in `village.wgsl`: harling, slate, rubble, dressed stone, concrete, boards, iron, net, wood, paint, signs, weather. `orm` = small hollows, roughness, share of the vertex colour.
+
+---
+
 ## `audio/`, `grade/`
 
 `audio/*` is private to `src/audio`: `audio.pack` belongs to the synthesiser, `crash.pack` holds the recordings of the crashes, `bang.pack` those of the backfires: `ogg` u8, one Opus file with a click in front, and in `meta` the place of the click (`mark`) and first sample and length of every version (`at`). `grade/film.pack`: `lut` f16 `[64, 64, 64, 4]`, the film curve of `post.py` over log₂ exposure of the three layers; `spark` f16 `[5, 256, 256, 2]`, the star around bright lamps; `window` u8 `[180, 320]`, where the windows are in the picture of the cockpit; `grain_<width>` i8 `[512, 512]`, grain for six widths of the picture; `meta` = range, matrices, exposure, lens, flare and the looks of the film ([film.md](film.md)).

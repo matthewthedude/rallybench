@@ -1,4 +1,5 @@
 /** Downloads with one common progress and a lasting cache, so that the second visit starts fast. */
+import { fileOf } from '../stages';
 import { fetchBytes, parsePack, Pack } from './pack';
 
 export interface FileInfo { path: string; bytes: number; hash?: string }
@@ -18,8 +19,8 @@ export class Loader {
   bytes(path: string): Promise<Uint8Array> {
     let p = this.running.get(path); if (!p) { p = this.fetch(path); this.running.set(path, p); const end = () => { this.running.delete(path); }; p.then(end, end); } return p;
   }
-  private async fetch(path: string): Promise<Uint8Array> {
-    const url = this.base + path, hash = this.hashes.get(path), key = `${url}?h=${hash}`;
+  private async fetch(name: string): Promise<Uint8Array> {
+    const path = fileOf(name), url = this.base + path, hash = this.hashes.get(path), key = `${url}?h=${hash}`;
     if (this.cache && hash) { const hit = await this.cache.match(key).catch(() => undefined); if (hit) { const b = new Uint8Array(await hit.arrayBuffer()); this.report(path, b.length); return b; } }
     let last: unknown; for (let k = 0; k < 3; k++) try {
       const b = await fetchBytes(url + (hash ? '?v=' + hash : ''), n => this.report(path, n)); this.report(path, b.length);

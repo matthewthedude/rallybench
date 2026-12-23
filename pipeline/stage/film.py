@@ -2,6 +2,7 @@
 
     FILM_DIR    folder of the film project (assets/, sim/)
     BUILD_DIR   folder for intermediate files (default: build)
+    SIM_DIR     folder of the generated data, when it is not FILM_DIR/sim; STAGE_DIR = folder of the stage in public/assets (default: stage). Both are for stages that are not from the film (pipeline/bealach)
 
 The modules of the film import bpy at the top, although most of what the stage data needs (route, masks, places of things) is plain numpy.
 Outside Blender they get stand-ins for the Blender modules, so the same functions can be called from an ordinary Python."""
@@ -11,9 +12,9 @@ from unittest.mock import MagicMock
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__)); GAME = os.path.normpath(os.path.join(HERE, "..", ".."))
-FILM = os.environ.get("FILM_DIR", ""); BUILD = os.path.abspath(os.path.join(os.environ.get("BUILD_DIR", "build"), "stage")); OUT = os.path.join(GAME, "public", "assets", "stage")
+FILM = os.environ.get("FILM_DIR", ""); BUILD = os.path.abspath(os.path.join(os.environ.get("BUILD_DIR", "build"), "stage")); OUT = os.path.join(GAME, "public", "assets", os.environ.get("STAGE_DIR", "stage"))
 if not os.path.isdir(os.path.join(FILM, "assets")): raise SystemExit("FILM_DIR must point to the folder of the film project (with assets/ and sim/)")
-SIM = os.path.join(FILM, "sim"); os.makedirs(BUILD, exist_ok=True)
+SIM = os.environ.get("SIM_DIR") or os.path.join(FILM, "sim"); os.makedirs(BUILD, exist_ok=True)
 sys.path[:0] = [os.path.join(FILM, "assets"), os.path.join(GAME, "pipeline", "lib")]
 try: import bpy; BLENDER = True
 except ImportError:
@@ -24,7 +25,7 @@ import route as R
 from pack import write_pack, read_pack, oct_encode, snorm, unorm, interleave
 
 # Five more puddles that the outside shots of the film added to the road (ext_b.py). They belong to every shot, so they belong to the road of the game.
-for q in [(830.0, -.15, 4.5, .75, .034), (841.5, -.20, 4.2, .70, .032), (1260.0, .95, 4.5, .62, .034), (1261.0, -.65, 4.0, .55, .028), (1216.0, -.78, 4.2, .58, .029)]:
+for q in [] if hasattr(R, "OWN_POOLS") else [(830.0, -.15, 4.5, .75, .034), (841.5, -.20, 4.2, .70, .032), (1260.0, .95, 4.5, .62, .034), (1261.0, -.65, 4.0, .55, .028), (1216.0, -.78, 4.2, .58, .029)]:
     if not any(abs(q[0] - p[0]) < 3 and abs(q[1] - p[1]) < .5 for p in R.POOL): R.POOL.append(q)
 
 

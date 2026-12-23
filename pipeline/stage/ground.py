@@ -40,6 +40,7 @@ class Ground:
     def __init__(t):
         import road_mat
         t.bites = road_mat.bites; t.strips = Strips(); t.mid = Grid("env_mid", .55); t.far = Grid("env_far", 2.6)
+        if hasattr(road_mat, "STAGE_LOW"): t.low = road_mat.STAGE_LOW; return                  # a stage that is not from the film says it itself
         q = sim("env_scatter"); s, d, z = q["grass_short|s"].astype(float), q["grass_short|d"].astype(float), q["grass_short|p"][:, 2]; k = (np.abs(d) < 3.3) & (np.abs(d) > 2.7); e = z[k] - (R._i(s[k], R.Z) + R.surface(s[k], d[k])["z"] + R.verge(s[k], d[k]))
         t.low = float(np.clip(-np.median(e) - .025, 0, .10))                                 # road_mat.Terrain: the shoulder goes down to the roots of the grass
 

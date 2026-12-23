@@ -26,7 +26,7 @@ sound(game.car, game.events); ui.update(game.hud, game.playRate);
 | `physics/hands.ts` | the steering wheel as one sees it: slower and softer than the front wheels, the car never reads it |
 | `physics/ai.ts` | the computer driver: speed plan for the line of the film, steering by slip angle, handbrake in the hairpin |
 | `game/game.ts` | phases, clock, splits, penalties, resets, ghost, what the tape records |
-| `game/stage.ts` | start, finish, weather along the road, pace notes read from the curvature of the road |
+| `game/stage.ts` | start, finish, weather along the road (its tables are in `src/stages/<name>.ts`), pace notes read from the curvature of the road |
 | `physics/state.ts` | a moment of the car: copying, storing, what lies between two moments. An attitude is blended as one turn (`between`): angle by angle a car that turns over would stand on its wheels again for one picture |
 | `game/tape.ts`, `director.ts` | recording at 60 Hz; cuts, slow motion and left out pauses of the replay |
 | `game/record.ts`, `check.ts`, `physics/num.ts` | a run as inputs of the driver, and driving it again; sine, exponent & co. from + − × ÷ √ only, so that every browser gives the same digits |

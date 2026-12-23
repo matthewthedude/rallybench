@@ -5,6 +5,7 @@
  *   ?film=150&mb=1                  the same with the motion blur of the film: the drive runs up to that frame and stops there
  *   ?shot=hairpin&f=40              another camera of the film
  *   ?s=300&cam=chase                car standing on the road at s = 300 m
+ *   ?stage=bealach                  another stage than the first one (docs/stages.md); together with all of these except film, shot and race
  *   ?auto=1&s=200                   the computer drives, starts at once
  *   ?keys=ArrowUp:0-9,KeyC:4        scripted keys: code : from - to, in seconds after the start
  *   …&out=215&dist=6&up=1.6         a camera outside: degrees around the car, distance, height

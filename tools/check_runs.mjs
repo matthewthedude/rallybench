@@ -2,8 +2,9 @@
 /**
  * Drives the best runs of a leaderboard again with the physics of this copy of the game and finds the ones that nobody can have driven.
  *
- *   node tools/check_runs.mjs https://your-game.pages.dev/ [n=100] [out=check.sql] [remove=3,17]
+ *   node tools/check_runs.mjs https://your-game.pages.dev/ [stage=bealach] [n=100] [out=check.sql] [remove=3,17]
  *
+ * Every stage has a board of its own; without stage= it is that of the first one.
  * It only reads. The changes are written into a file as SQL (right runs are marked as checked, wrong ones and the places after remove= taken out), the last step is yours:
  *   npx wrangler d1 execute trollvei84-board --remote --file check.sql
  * On this computer (dev server or preview) the server does all this by itself with every run.
@@ -15,10 +16,11 @@ import { checkRun } from '../src/game/check.ts';
 import { fingerprint } from '../src/game/record.ts';
 import { cut } from '../src/net/rules.ts';
 import { MAKE } from '../src/net/table.ts';
+import { STAGES } from '../src/stages/index.ts';
 import { Track } from '../src/world/track.ts';
 
-const [site, ...rest] = process.argv.slice(2), o = Object.fromEntries(rest.map(a => a.split('='))), n = Number(o.n ?? 100), out = o.out ?? 'check.sql', away = new Set((o.remove ?? '').split(',').filter(Boolean).map(Number)); if (!/^https?:/.test(site ?? '')) { console.log('node tools/check_runs.mjs https://address-of-the-game/ [n=100] [out=check.sql] [remove=3,17]'); process.exit(2); }
-const stage = path.join(import.meta.dirname, '../public/assets/stage/'), read = f => parsePack(new Uint8Array(fs.readFileSync(stage + f)), f), track = await Track.from(read('track.pack'), read('run.pack')), board = fingerprint(track);
+const [site, ...rest] = process.argv.slice(2), o = Object.fromEntries(rest.map(a => a.split('='))), n = Number(o.n ?? 100), out = o.out ?? 'check.sql', away = new Set((o.remove ?? '').split(',').filter(Boolean).map(Number)), stage = STAGES.find(q => q.id === (o.stage ?? STAGES[0].id)); if (!/^https?:/.test(site ?? '') || !stage) { console.log('node tools/check_runs.mjs https://address-of-the-game/ [stage=' + STAGES.map(q => q.id).join('|') + '] [n=100] [out=check.sql] [remove=3,17]'); process.exit(2); }
+const read = f => parsePack(new Uint8Array(fs.readFileSync(path.join(import.meta.dirname, '../public/assets', stage.folder, f))), f), track = await Track.from(read('track.pack'), stage === STAGES[0] ? read('run.pack') : undefined, stage.finish), board = fingerprint(track);
 const get = async q => { const r = await fetch(new URL('api/scores?board=' + board + q, site)); if (!(r.headers.get('content-type') ?? '').includes('json')) throw new Error('no leaderboard at ' + r.url); return r.json(); };
 const { top, n: all } = await get(''), sql = [], text = s => `'${String(s).replace(/'/g, "''")}'`, clock = t => (t / 1000).toFixed(3); let wrong = 0; console.log(`board ${board}, ${all} drivers, checking ${Math.min(n, top.length)}`);
 for (const [i, l] of top.slice(0, n).entries()) {

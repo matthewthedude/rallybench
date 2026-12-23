@@ -8,7 +8,7 @@ import sys, time
 import numpy as np
 from film import R, SIM, BUILD
 from pack import write_pack, read_pack, oct_encode, snorm, unorm, interleave
-BANDS = dict(verge=dict(bin=20.0, q=2048.0), mid=dict(bin=40.0, q=512.0), far=dict(bin=80.0, q=128.0))      # length of a chunk along s; grid of the stored positions in 1/m (equal for all chunks of a band)
+BANDS = dict(verge=dict(bin=20.0, q=getattr(R, "VERGE_Q", 2048.0)), mid=dict(bin=40.0, q=512.0), far=dict(bin=80.0, q=128.0))      # length of a chunk along s; grid of the stored positions in 1/m (equal for all chunks of a band)
 SHOULDER = 1.71                           # the road mesh reaches so far beyond the edge of the tarmac, metres (mesh.py, columns)
 MASKS = ("turf", "moss", "bare", "mud", "wet", "shoulder")          # shoulder: 1 at the border of the road mesh, 0 from .8 m on
 
@@ -45,6 +45,7 @@ def prep():
         # triangles over the line where the nearest point of the road jumps (inside of bends) get the stage coordinates of their first corner's side
         t = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); up = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])[:, 2]; t[up < 0] = t[up < 0][:, [0, 2, 1]]; before = len(t); v, N, t = cut(v, N, t); print(b, before - len(t), "triangles behind the ends taken away")
         lim = dict(verge=4.0, mid=6.0, far=22.0)[b]; ts, td = s[t], d[t]; jump = (np.ptp(ts, axis=1) > lim) | (np.sign(td).min(1) != np.sign(td).max(1)); print(b, len(v), "points", len(t), "triangles", int(jump.sum()), "across a jump of s", round(time.time() - t0, 1), "s")
+        if "rock" in z.files: A[f"{b}_rock"] = (z["rock"] / np.float32(127)).astype(np.float32)                    # a stage that has it: > 0 bare rock, < 0 shingle and weed of a shore; goes into the free fourth number of the position
         A.update({f"{b}_pos": v.astype(np.float32), f"{b}_nrm": N.astype(np.float32), f"{b}_mask": m.astype(np.float32), f"{b}_sd": np.stack([s, d], 1).astype(np.float32), f"{b}_tri": t.astype(np.uint32)}); meta[b] = dict(bin=o["bin"], jump=lim)
     print("written", write_pack(f"{BUILD}/land_bands.pack", meta, A) // 1000000, "MB")
 
@@ -55,7 +56,7 @@ def finish():
     for row, sc in zip(L["chunks"].astype(np.int64), L["sd0"]):
         band, v0, vn, *lods = row; b = names[band]; q = BANDS[b]["q"]; ids = L["vid"][v0:v0 + vn]; p = A[f"{b}_pos"][ids].astype(np.float64); sd = L["vsd"][v0:v0 + vn].astype(np.float64); lo, hi = p.min(0), p.max(0); o = np.round((lo + hi) / 2 * q) / q; i = np.round((p - o) * q); assert np.abs(i).max() < 32767, (b, np.abs(i).max())
         n, m = A[f"{b}_nrm"][ids], A[f"{b}_mask"][ids]; s0, s1 = sd[:, 0].min(), max(sd[:, 0].max(), sd[:, 0].min() + .01)
-        vb.append(interleave(np.concatenate([i, 0 * i[:, :1]], 1).astype(np.int16), snorm(oct_encode(n), 8), unorm(m, 8), unorm((sd[:, 0] - s0) / (s1 - s0), 16), snorm(sd[:, 1] / 160, 16))); c = [*o, 32767 / q, *lo, *hi]
+        w = np.round(A[f"{b}_rock"][ids, None] * 32767) if f"{b}_rock" in A else 0 * i[:, :1]; vb.append(interleave(np.concatenate([i, w], 1).astype(np.int16), snorm(oct_encode(n), 8), unorm(m, 8), unorm((sd[:, 0] - s0) / (s1 - s0), 16), snorm(sd[:, 1] / 160, 16))); c = [*o, 32767 / q, *lo, *hi]
         for k in range(3): first, count = lods[2 * k:2 * k + 2]; ib.append(L["ib"][first:first + count].astype(np.uint32) + np.uint32(base)); c += [at, count]; at += count; stat[b][k] += count // 3
         stat[b][3] += vn; ch.append(c + [s0, s1, band, 0]); base += vn
     w = np.load(f"{SIM}/env_ditch.npz"); v = w["v"].astype(np.float64); s = w["s"].astype(np.float64); f = w["f"]; d = ((v[:, :2] - R.centre(s)[:, :2]) * R.right(s)).sum(1); t = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); up = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])[:, 2]; t[up < 0] = t[up < 0][:, [0, 2, 1]]

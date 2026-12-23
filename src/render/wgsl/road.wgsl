@@ -43,7 +43,7 @@ fn road_ground(i0: RoadIn) -> Ground {
   var i = i0; if (REF > 0) { let j = noise4(i.pix.xy, F.frame).xy + fract(f32(F.frame) * vec2f(.7548777, .5698403)); let q = fract(j) - .5; i.p += dpdx(i0.p) * q.x + dpdy(i0.p) * q.y; i.a += dpdx(i0.a) * q.x + dpdy(i0.a) * q.y; i.b += dpdx(i0.b) * q.x + dpdy(i0.b) * q.y; i.c += dpdx(i0.c) * q.x + dpdy(i0.c) * q.y; }
   let p = i.p; let d = p.x; let s0 = i.s0; let near = 1 - REF; let dx = dpdx(i0.p) * near; let dy = dpdy(i0.p) * near; let foot = max(vec2f(length(vec2f(dx.x, dy.x)), length(vec2f(dx.y, dy.y))), vec2f(1e-6)); let lg = log2(foot); let dist = length(i.rel); let rise = select(1.0, -1.0, d > 0) * vec3f(V.cam.z + i.rel.z, dpdx(i0.rel.z) * near, dpdy(i0.rel.z) * near);
   let geo = normalize(i.normal); let T = normalize(vec3f(i.c.yz, 0) - geo * dot(vec3f(i.c.yz, 0), geo)); let B = cross(geo, T) * i.hand;
-  let water = i.a.x; let over = i.a.y; let patchd = i.a.z; let line = i.a.w; let dirt = i.b.x; let sev = i.b.y; let ndl = i.b.z; let moss = i.b.w; let fat = i.c.x;
+  let water = i.a.x; let over = i.a.y - wider_road(vec2f(s0 + p.y, d)); let patchd = i.a.z; let line = i.a.w; let dirt = i.b.x; let sev = i.b.y; let ndl = i.b.z; let moss = i.b.w; let fat = i.c.x;
 
   // --- four independent noises at two sizes, one along the road only, the film of water
   let size = max(max(foot.x, foot.y), 1e-5) * .7 * f32(textureDimensions(noiseTex).x); let n1 = textureSampleLevel(noiseTex, softRepeat, p / 7.3 + vec2f(.13, fract(s0 / 7.3 + .41)), N_ROAD, log2(size / 7.3) - REF * 9); let n2 = textureSampleGrad(noiseTex, softRepeat, p / 1.13 + vec2f(.57, fract(s0 / 1.13 + .29)), N_ROAD, dx / 1.13, dy / 1.13);
@@ -116,6 +116,10 @@ fn road_ground(i0: RoadIn) -> Ground {
     if (mk > .001) { c += textureSampleGrad(tileColor, sharpRepeat, ub, T_MUD, bx, by).rgb * mk; let z = slope_of(textureSampleGrad(tileShape, sharpRepeat, ub, T_MUD, bx, by).xy); m += vec2f(ra.x * z.x + ra.y * z.y, -ra.y * z.x + ra.x * z.y) * (mk / 1.23); }
     var sc = mix(saturate_color(c, .70) * 1.35, vec3f(.128, .092, .056), .30); let lip = cov(over + (r2 - .5) * .07, .075, 0, .0049 * v2.x + po); sc = mix(sc, vec3f(.022, .018, .013), lip * .75); let mo = cov(moss + (g2 - .5) * .7 + (b2 - .5) * .35, .52, .66, .49 * v2.y + .1225 * v2.z) * .92;
     sc = mix(mix(mix(sc, mcol, mo), gv.color, gm), lv.color, lm); sc = pow(saturate_color(sc, 1.12) * .74, vec3f(1.05)); sc = mix(sc, vec3f(.020, .0145, .010) * (.7 + .8 * b2), tyre.z * .85); let lk = keep(lg, vec4f(1.37), vec4f(-7.53), vec4f(-6.07)).x; let sls = m * .8 + mix(gv.slope * gm, lv.slope * .8, lm) * lod; let vm = .036 * (1 - lk) * near + mix(.22 * gv.lost * gm, .07 * lv.lost, lm);
+    let sd = vec2f(s0 + p.y, d); if (street(sd)) {                                                      // setts instead of earth
+      let q = setts(sd, dx.yx, dy.yx); let w = off; let n = normalize(tilt(geo, q.slope.yx, T, B)); u.albedo = mix(u.albedo, q.color, w); u.normal = normalize(mix(u.normal, n, w)); u.coatNormal = normalize(mix(u.coatNormal, normalize(mix(geo, n, .55)), w)); u.rough = mix(u.rough, q.rough, w); u.f0 = mix(u.f0, .04, w); u.coat = mix(u.coat, q.film, w); u.coatRough = mix(u.coatRough, .24, w); u.ao = mix(u.ao, q.ao, w);
+      o.lost = mix(o.lost, q.lost, w); o.coatLost = mix(o.coatLost, q.lost * .5, w); o.sheet = mix(o.sheet, q.pool, w); o.sheetNormal = normalize(mix(o.sheetNormal, up, w)); o.sheetRough = mix(o.sheetRough, .04, w); o.sheetF0 = mix(o.sheetF0, .02, w); o.s = u; o.glitter = sun_glitter(); return o;
+    }
     u.albedo = mix(u.albedo, sc, off); u.normal = normalize(mix(u.normal, seen(tilt(geo, sls, T, B), geo, i.rel / -dist, 1), off)); u.rough = mix(u.rough, mix(mix(.72, .50, cov(g1 + (r2 - .5) * .4, .4, .7, v1.y + .16 * v2.x)), .85, mo), off); o.lost = mix(o.lost, vm, off); u.f0 = mix(u.f0, .034 * 2 * mix(.22, .45, gm), off); u.coat *= 1 - off; o.sheet *= 1 - off; u.ao = mix(u.ao, 1 - .5 * min(vm, .5), off);
   }
   o.s = u; o.glitter = sun_glitter(); return o;
@@ -125,8 +129,8 @@ fn road_surface(i: RoadIn) -> Surface { let g = road_ground(i); var s = g.s; let
 
 /** Mean colour of the road by its masks, for the mirror and the cube around the car. */
 fn road_simple(i: RoadIn) -> vec3f {
-  let over = i.a.y; let on = smoothstep(.05, -.05, over); let sand = smoothstep(.45, .85, i.b.x); let wet = sat(.6 + i.a.x * 60); var c = mix(vec3f(.040, .040, .039), vec3f(.075, .058, .040), sand); c = mix(vec3f(.070, .054, .035), c, on) * mix(1, .6, wet * on);
-  let sd = vec2f(i.p.y + i.s0, baked_d(i.p.x)); let n = normalize(i.normal); let k = max(dot(n, normalize(-i.rel)), .03); let r = mix(.3, .52, smoothstep(5.0, 35.0, length(i.rel))); let w = on * (film_share(k, r, .02) + .04);
+  let sd = vec2f(i.p.y + i.s0, baked_d(i.p.x)); let over = i.a.y - wider_road(sd); let on = smoothstep(.05, -.05, over); let sand = smoothstep(.45, .85, i.b.x); let wet = sat(.6 + i.a.x * 60); var c = mix(vec3f(.040, .040, .039), vec3f(.075, .058, .040), sand); c = mix(select(vec3f(.070, .054, .035), SETTS_MEAN, street(sd)), c, on) * mix(1, .6, wet * on);
+  let n = normalize(i.normal); let k = max(dot(n, normalize(-i.rel)), .03); let r = mix(.3, .52, smoothstep(5.0, 35.0, length(i.rel))); let w = on * (film_share(k, r, .02) + .04);
   return c * ground_light(sd, 1) * (1 - w) + shine_at(i.rel, n, n, r, .02) * w;     // what the wet road mirrors comes from the cube of the last frame
 }
 

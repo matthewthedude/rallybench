@@ -22,13 +22,14 @@ Stack: TypeScript + WebGPU (WGSL), no engine, no framework. Vite for development
 | `src/core` | device, buffers, textures, packs, math, WGSL includes | renderer |
 | `src/render` | frame graph, all passes, world and cabin shaders | renderer |
 | `src/world` | stage data at runtime (`track.ts`), scatter | stage / game |
+| `src/stages` | one object per stage: names, weather along the road, replay cameras, folder of its files ([stages.md](stages.md)) | stage / game |
 | `src/physics` | car physics, engine, gearbox | physics |
 | `src/game` | session, timer, ghost, cameras, input | physics |
 | `src/audio` | engine, tyres, wind, rain, wiper | audio |
 | `src/rain` | water on the windscreen, wiper, rain in the air, spray | rain |
 | `src/ui` | menu, HUD, loading screen, settings (DOM + CSS) | ui |
 | `src/net` | online race: connection between two browsers, codes of rooms, the search for an opponent ([race.md](race.md)), voice chat ([voice.md](voice.md)) | race |
-| `pipeline/<part>` | offline scripts that make `public/assets/<part>` from the film scene | per part |
+| `pipeline/<part>` | offline scripts that make `public/assets/<part>` from the film scene; `pipeline/bealach` makes the second stage without it | per part |
 | `public/assets/<part>` | finished data: `.pack`, `.avif`, audio | per part |
 | `test/*.html` | small test pages, one per module | everyone |
 | `test/*.test.ts` | checks that run in node, without a browser | everyone |
