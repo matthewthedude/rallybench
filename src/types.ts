@@ -109,6 +109,8 @@ export interface Settings {
   /** 0 = raw … 1 = strong help with counter steering and line */
   steeringHelp: number;
   units: 'km/h' | 'mph';
+  /** the car of the best run drives along */
+  ghost: boolean;
   hud: boolean;
   volume: number;
   engineVolume: number;
@@ -116,7 +118,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'high', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', hud: true, volume: .8, engineVolume: 1, effectsVolume: 1,
+  quality: 'high', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, volume: .8, engineVolume: 1, effectsVolume: 1,
 };
 
 /** Times of a run, seconds. */

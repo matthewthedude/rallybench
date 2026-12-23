@@ -10,6 +10,7 @@ What the car does to its surroundings, and the cameras that show it from outside
 | `src/render/wgsl/outside.wgsl` | shade as a pass of its own, glow of the lamps in the mist |
 | `src/render/wgsl/outside_wheels.wgsl` | wheels in motion |
 | `src/render/wgsl/outside_tracks.wgsl`, `outside_tracks_draw.wgsl` | reading and writing the tracks |
+| `src/render/ghost.ts`, `src/render/wgsl/ghost.wgsl` | the world part `ghost`: the car of the best run |
 | `src/game/cameras.ts` | chase camera, tripods beside the road (`SHOTS`), menu (`MENU`, `POSTER`) |
 | `test/outside.html` | the whole game with a version of these files under work |
 
@@ -45,6 +46,16 @@ A strip of 12 x 102.4 m that repeats along the stage (384 x 1024, rgba16float). 
 | a | water pushed onto both borders of the mark | .9 s |
 
 The ground reads it with `tyre_tracks(vec2f(d, s))` and lowers its water level by it. So a track on damp tarmac looks dull and dark, and in a deep puddle it only breaks the mirror. A tyre that goes sideways leaves a wider mark. The strip forgets everything when the car jumps to another place.
+
+## The ghost
+
+The best run drives along as a car that one can look through. `game.ghost` is its car and `game.ghostShow` how clearly it may be seen (0 up to 4.5 m from the own car, 1 from 11 m), the setting `ghost` turns it off. `?s=300&cam=chase&ghost=12` puts one on the road without a best run.
+
+- It is the coarse shape of the outside (45,000 triangles) in the main picture only: no mirror, no shadow, no spray, no tracks. Wheels steer and roll, flaps hang in the wind. The tape has no travel of the springs, so the body does not move on its wheels.
+- Two draws, both after everything that is not transparent. The first writes depth and a mark, the second light only where the depth is the same. So only its nearest surface is seen, not the far side through the doors.
+- The mark is the alpha of the picture: up to .5 is the own car, .875 the ghost, 1 the world. The anti-aliasing takes the movement of the ghost from `ghostStep` for it, otherwise a car that drives along would leave a trail. Below 40 % it counts as world.
+- In front of the lens it dissolves between 5 and 1.5 m.
+- Known limit: the mist is put on by depth, and the depth is that of the ghost. What shines through it in thick mist is a little too clear.
 
 ## Chase camera
 

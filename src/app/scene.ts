@@ -25,6 +25,7 @@ const PARTS: Part[] = [
   { name: 'probes', title: 'Reflections', load: () => import('../render/probes'), cls: 'Probes', weight: 1 },
   { name: 'rain', title: 'Rain', load: () => import('../render/windscreen'), cls: 'Windscreen', weight: 1 },
   { name: 'fx', title: 'Water and smoke', load: () => import('../render/fx'), cls: 'Effects', weight: 1 },
+  { name: 'ghost', title: 'Car', load: () => import('../render/ghost'), cls: 'Ghost', weight: 1 },
 ];
 
 /** Pixels of all pictures of the car, the plants and the light, for the progress. */

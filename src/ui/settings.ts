@@ -35,6 +35,7 @@ export const ROWS: Row[] = [
   choice('gearbox', 'Gearbox', [['auto', 'Automatic'], ['manual', 'Manual']], 'Six gears. Manual: you change them yourself.', 'Driving'),
   scale('steeringHelp', 'Steering help', 0, 1, .1, percent, 'Helps to catch a slide. Off is for wheels and brave people.'),
   choice('units', 'Units', [['km/h', 'km/h'], ['mph', 'mph']], 'Speed and distance.'),
+  choice('ghost', 'Ghost', [[true, 'On'], [false, 'Off']], 'Your best run drives along as a car of light.'),
   choice('hud', 'Instruments', [[true, 'On'], [false, 'Off']], 'Off: only the car, the road and the time at the finish.'),
   scale('volume', 'Volume', 0, 1, .1, percent, 'Everything you hear.', 'Sound'),
   scale('engineVolume', 'Engine', 0, 1, .1, percent, 'Engine, turbo, gearbox.'),

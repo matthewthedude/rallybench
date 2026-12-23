@@ -75,7 +75,7 @@ The **steering help** (0 … 1) catches a tail that comes round too far, calms t
 * The car stands at s = 10, the clock stops at s = 1500, splits at 401, 802, 1203. Behind the finish the computer takes over and brakes; the car stands by s = 1714, before the wood gets dense.
 * `hud.time` never contains penalties, `result.time` does. A reset costs 5 s. Leaving the road costs nothing, unless more than 8 m were won by it (5 s).
 * The car is put back by itself: after 1.6 s on its roof; when it does not get 2.5 m away in 3.5 s although the player tries; when it rocks within 8 m for 6.5 s; after 15 s beside the road; more than 25 m away at once. It always returns 4 m before the place where it left the road.
-* The best run is kept in `localStorage` (`trollvei84.best`, 40 kB) with place and attitude 15 times a second. `game.ghost` is its car now or null, `game.ghostShow` 0…1 says how clearly it may be seen (0 while it is as near as the own car). Nothing draws it yet: it would cost a second car in every picture.
+* The best run is kept in `localStorage` (`trollvei84.best`, 40 kB) with place and attitude 15 times a second. `game.ghost` is its car now or null, `game.ghostShow` 0…1 says how clearly it may be seen (0 while it is as near as the own car). It is drawn by `src/render/ghost.ts`, see [outside.md](outside.md).
 
 ## Decisions worth knowing
 

@@ -50,6 +50,7 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `shot=NAME&f=N` | the other shots: `front side wheel rear hairpin jump drone final` |
 | `mb=1` | motion blur; with `film=` the drive runs up to that frame |
 | `s=300` | car standing on the road at 300 m; `cam=cockpit bonnet chase trackside free` |
+| `ghost=12` | with `s=`: the car of a best run stands 12 m ahead |
 | `auto=1` | the computer drives, starts at once (with `s=` from there) |
 | `keys=ArrowUp:0-9,KeyC:4` | scripted keys, seconds after the start |
 | `out=215&dist=6&up=1.6` | camera around the car: degrees, distance, height |
@@ -57,7 +58,7 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `sun= rain= fog= lod= grain=` | instead of the values of the stage |
 | `ui=0 audio=0 stats=1` | without interface, without sound, small table of times |
 | `frames= live=1 step=60 hz=60` | pictures until ready; goes on afterwards; fixed time per picture; refresh rate of a display that does not exist |
-| `no=ground,props,sun,outside,probes,rain,fx,plants,car,film` | leaves parts out |
+| `no=ground,props,sun,outside,probes,rain,fx,ghost,plants,car,film` | leaves parts out |
 | `car=FOLDER` | other data of the car |
 
 For tests: `__ready`, `__fail`, `__stats`, `__frames` (times of every picture), `__dump('world' | 'frame')` (linear picture, rgba16float as base64), `__regions(w)`, `__app`, `__R`. Pages with test parameters neither read nor write settings and best times.

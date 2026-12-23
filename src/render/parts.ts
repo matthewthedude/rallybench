@@ -31,6 +31,8 @@ export interface FrameInput {
   state?: CarState | null; events?: readonly CarEvent[];
   /** what is bent and broken, and the moment of it that is to be seen (seconds on the tape; runs backwards in a replay that is wound back). none = the car is whole */
   damage?: DamageNow | null;
+  /** the car of the best run: car space to world, its state, how clearly it may be seen 0 … 1 */
+  ghost?: { car: Mat4; state: CarState; show: number } | null;
   /** the camera has jumped: forget the pictures of the past */
   cut?: boolean;
   /** lens, film stock and print (default: HERO in the cockpit, OUTSIDE elsewhere); strength of the grain, 1 = film; how much the exposure follows the light, 1 = film */
