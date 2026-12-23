@@ -193,7 +193,7 @@ export class Game {
   // ---------------------------------------------------------------- interface
   private show() {
     this.damage.t = this.phase === 'replay' ? this.playT : this.tick / 480; const h = this.hud, c = this.car, replay = this.phase === 'replay'; if (this.phase === 'countdown' && this.count <= 0 && h.countdown <= 0) this.phase = 'drive'; h.phase = this.phase; h.countdown = this.count; h.time = replay ? clamp(this.playT - this.t0, 0, this.clock) : this.clock; h.speed = Math.abs(c.speed); h.gear = c.gear; h.rpm = c.rpm; h.progress = clamp(c.s / this.track.length, 0, 1); h.toGo = Math.max(0, FINISH - c.s); h.penalties = this.pen; h.fps = this.fps; this.note(c, h);
-    if ((this.phase === 'drive' || (this.phase === 'countdown' && this.count <= 0)) && this.best?.ghost && !this.auto) { this.ghost = this.clock < this.best.ghost.seconds ? this.ghostCar : null; if (this.ghost) { this.best.ghost.at(this.clock, this.ghost); this.ghostShow = sst(4.5, 11, hypot(this.ghost.x - c.x, this.ghost.y - c.y)); } } else this.ghost = null;
+    const at = this.phase === 'pause' ? this.before : this.phase; if ((at === 'drive' || (at === 'countdown' && this.count <= 0)) && this.best?.ghost && !this.auto) { this.ghost = this.clock < this.best.ghost.seconds ? this.ghostCar : null; if (this.ghost) { this.best.ghost.at(this.clock, this.ghost); this.ghostShow = sst(4.5, 11, hypot(this.ghost.x - c.x, this.ghost.y - c.y)); } } else this.ghost = null;
   }
 
   /** The co-driver reads the corner that comes next; a corner stays until its second half. */
