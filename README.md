@@ -73,11 +73,15 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 
 ### Steering wheel
 
-From the main menu or pause screen, open **Controls → Set up steering wheel** (or press W on the Controls page). Press a wheel button to make it visible to the browser. Pick the device, then follow the prompts. Hold each position and press Enter or click Capture. Use the steering range you want to drive with. The paddles and handbrake are optional. Switch Gearbox to Manual for paddle shifts.
+Open **Controls** from the menu or pause screen. Press a wheel button to wake it up. If several devices appear, choose your wheel. Center it, release the pedals and click the plug icon beside **Wheel** (or press W).
 
-Check the live bars before saving. Center the wheel and release the pedals before starting or resuming. Disconnecting an active wheel pauses the stage. Calibration stays in this browser until you replace it or choose Forget wheel.
+- **G29 over USB** — Click the plug icon and choose the G29 in the browser prompt. Click the joined plug to disconnect. Turn the wheel to activate the preset. Both paddles are included. Reconnect after reloading. This requires WebHID and uses only the G29 joystick interface for input.
+- **Calibration** — When the steering icon lights up for calibration, turn fully left, fully right and back to center. Press and release the throttle, then the brake. Throttle lights green and brake lights red. Calibration saves automatically when the controls return to neutral. Click any icon to recalibrate that control.
+- **Paddles** — Select **+** or **−** in the gear row and pull the corresponding paddle. Repeat with the same paddle to unassign it. Click **Auto** beside the paddles to switch to **Manual**. Press **Space** for the handbrake. The Wheel column also shows the keyboard and mouse shortcuts for the remaining actions.
 
-The browser needs to expose steering and pedals on one Gamepad device. Separate pedal axes, opposite halves of a shared axis and analog buttons are supported. A shared axis cannot report braking and throttle together. There is no motor or force feedback output to the wheel.
+Calibration stays in this browser. Disconnecting an active wheel pauses the stage. Center the wheel and release the pedals before driving again.
+
+For other wheels, the browser needs to expose steering and pedals on one Gamepad device. Separate pedal axes, opposite halves of a shared axis and analog buttons are supported. A shared axis cannot report braking and throttle together. There is no motor or force feedback output to the wheel.
 
 ## How it works
 

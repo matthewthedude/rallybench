@@ -1,114 +1,176 @@
-import { h } from './dom';
-import { channels, isWheel, wheelProfile, readWheel, saveWheel, travel, valid, type Profile } from '../game/wheel';
+import * as usb from '../game/g29';
+import { h, markup } from './dom';
+import { Calibration, type Control } from '../game/calibration';
+import { calibrated, channels, isWheel, wheelProfile, readWheel, saveWheel, valid, type Travel } from '../game/wheel';
 
-const steps = [
-  'Center the wheel. Press and release each pedal before capturing neutral.',
-  'Turn fully left and hold.',
-  'Turn fully right and hold.',
-  'Center the wheel. Hold the throttle all the way down.',
-  'Release the throttle. Hold the brake all the way down.',
-  'Release the pedals. Hold the upshift paddle.',
-  'Release the other controls. Hold the downshift paddle.',
-  'Hold a button for the handbrake.',
-  'Check the bars, then center the wheel and release the controls.',
-];
-const buttons = ['up', 'down', 'hand'] as const;
+const rim = `<g class="moving">
+  <circle cx="60" cy="60" r="48" fill="none" stroke="currentColor" stroke-width="10"/>
+  <path d="M13 53 47 50Q60 47 73 50L107 53V64L79 66Q72 67 70 76L66 107H54L50 76Q48 67 41 66L13 64Z" fill="currentColor"/>
+  <circle cx="60" cy="60" r="14" fill="#191d1c" stroke="currentColor" stroke-width="3"/>
+  <circle cx="60" cy="60" r="5" fill="currentColor"/>
+  <path d="M60 6V18" stroke="var(--sign)" stroke-width="6"/>
+</g>`;
+function pedal(brake: boolean) {
+  const w = brake ? 64 : 40, y = brake ? 35 : 17;
+  return `<path d="M60 9V68" stroke="currentColor" stroke-width="9" opacity=".45"/>
+    <g class="moving">
+      <rect x="${60 - w / 2}" y="${y}" width="${w}" height="${105 - y}" rx="8" stroke="currentColor" stroke-width="4" fill="#191d1c"/>
+      <path d="${Array.from({ length: brake ? 5 : 7 }, (_, i) => 'M' + (70 - w / 2) + ' ' + (y + 13 + i * 11) + 'h' + (w - 20)).join('')}" stroke="currentColor" stroke-linecap="round" stroke-width="4"/>
+    </g>`;
+}
+function icon(key: Control) {
+  const svg = markup<SVGSVGElement>(`<svg aria-hidden="true" viewBox="0 0 120 120">${key === 'steer' ? rim : pedal(key === 'brake')}</svg>`);
+  const moving = svg.querySelector<SVGGElement>('.moving')!;
+  let previous: number | undefined;
+  return { svg, rotate(pct: number) {
+    if (pct === previous) return;
+    previous = pct;
+    moving.style.transform = key === 'steer' ? 'rotate(' + pct * 1.35 + 'deg)' :
+      'translateY(' + pct * .09 + '%) scaleY(' + (1 - .0035 * pct) + ')';
+  } };
+}
+function tile(key: Control, label: string) {
+  const { svg, rotate } = icon(key), value = h('b');
+  const el = h('button', 'wheel-mini', svg, value);
+  el.dataset.control = key; el.setAttribute('aria-label', 'Recalibrate ' + label);
+  let last = NaN;
+  return { el, paint(x: number, active: boolean, ready: boolean) {
+    el.classList.toggle('learning', active); el.classList.toggle('mapped', ready);
+    const pct = Math.round(100 * x);
+    if (last === pct) return;
+    last = pct;
+    el.classList.toggle('engaged', pct !== 0);
+    el.style.setProperty('--pressure', Math.abs(pct) + '%');
+    rotate(pct);
+    value.textContent = (key === 'steer' && pct ? (pct < 0 ? '← ' : '→ ') : '') + Math.abs(pct) + '%';
+  } };
+}
 
-export function wheelPage(close: () => void) {
-  const device = h('select'), message = h('p', 'wheel-message'), prompt = h('h2'), count = h('small');
-  device.setAttribute('aria-label', 'Wheel');
-  const next = h('button', 'wheel-next'), skip = h('button', '', 'Skip'), restart = h('button', '', 'Start over');
-  const forget = h('button', '', 'Forget wheel'), back = h('button', '', 'Back');
-  const rows = h('div', 'wheel-bars'), actions = h('div', 'wheel-actions', next, skip, restart, forget);
-  const bars = ['Steering', 'Throttle', 'Brake'].map(label => {
-    const line = h('i'), text = h('b');
-    rows.append(h('div', '', label, h('span', '', line), text));
-    return (x: number, center = false) => {
-      const pct = Math.round(100 * x);
-      line.style.width = Math.abs(pct) / (center ? 2 : 1) + '%';
-      line.style.left = (center ? 50 + Math.min(0, pct / 2) : 0) + '%';
-      text.textContent = pct + '%';
+
+const bindings = ['up', 'down'] as const;
+type Binding = typeof bindings[number];
+export function wheelColumn(gearbox: () => 'auto' | 'manual', toggleGearbox: () => void) {
+  const mode = h('button', 'wheel-mode');
+  mode.onclick = toggleGearbox;
+  mode.title = 'Switch between automatic shifting and manual paddle shifts';
+  const action = h('button', 'wheel-link', markup<SVGSVGElement>(`<svg viewBox="-4 0 52 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path class="cords" d="M-3 10h8m34 0h8"/>
+    <g class="plug"><path d="M14 4H9a4 4 0 0 0-4 4v4a4 4 0 0 0 4 4h5Z"/><path d="M14 7h5m-5 6h5"/></g>
+    <path class="socket" d="M30 4h5a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h-5Z"/>
+    <path class="joined" d="M-3 10h16m18 0h16M22 4v12"/>
+    </svg>`));
+  const heading = h('div', 'wheel-heading', h('span', 'th', 'Wheel'), action);
+  const device = h('select');
+  device.setAttribute('aria-label', 'Input device');
+  heading.append(device);
+  const tiles = { steer: tile('steer', 'Steering'), brake: tile('brake', 'Brake'), gas: tile('gas', 'Throttle') };
+  const keys = bindings.map((k, i) => {
+    const status = h('span'), el = h('button', 'wheel-bind', ['+', '−'][i], status);
+    el.dataset.bind = k;
+    el.title = ['Assign upshift paddle', 'Assign downshift paddle'][i];
+    el.setAttribute('aria-label', el.title);
+    el.onclick = () => {
+      listening = listening === k ? null : k;
+      released = !selected()?.buttons.some(b => b.pressed);
     };
+    return { el, status, k };
   });
-  const keys = h('p', 'wheel-keys');
-  const el = h('section', 'page plate wheel-setup', h('div', 'body',
-    h('header', '', h('h1', '', 'Steering wheel'), back), device, count, prompt, rows, keys, message, actions,
-    h('small', '', 'Use Manual in Settings for paddle shifts. Center the wheel and release the pedals before driving.')));
-  message.setAttribute('role', 'status');
-  let step = 0, rest: number[] = [], draft: Partial<Profile> = {}, list = '';
-  const pads = () => Array.from(navigator.getGamepads?.() ?? []).filter((g): g is Gamepad => !!g?.connected);
+  const gears = h('div', 'wheel-gears', 'Paddles', keys[0].el, keys[1].el, mode);
+  const pads = () => Array.from(usb.devices()).filter((g): g is Gamepad => !!g?.connected);
   const selected = () => pads().find(g => g.index === Number(device.value));
-  function start() {
-    const g = selected(), profile = wheelProfile();
-    draft = g ? { id: g.id, axes: g.axes.length, buttons: g.buttons.length } : {};
-    show(g && profile && g.id === profile.id && g.axes.length === profile.axes && g.buttons.length === profile.buttons ? -1 : 0);
+  let setup: Calibration | null = null, signature = '', dirty = false;
+  let listening: Binding | null = null, released = false, waiting = false;
+  function persist() {
+    if (!setup?.result) return;
+    saveWheel({ ...setup.result });
+    dirty = false;
   }
-  function show(i: number) {
-    step = i;
-    count.textContent = i < 0 ? 'Calibrated' : 'Step ' + (i + 1) + ' / ' + steps.length;
-    prompt.textContent = i < 0 ? 'Test the wheel, pedals and buttons.' : steps[i];
-    next.textContent = i < 0 ? 'Recalibrate' : i === 8 ? 'Save' : 'Capture';
-    skip.hidden = i < 5 || i > 7; restart.hidden = i <= 0; forget.hidden = !wheelProfile();
-    message.textContent = device.value ? 'Hold each control while you select Capture or press Enter.' : 'Connect a wheel and press a button. Your browser must expose it as a gamepad.';
-    if (i === 8 || i < 0) message.textContent = 'Turn the wheel and press each pedal to check its range.';
+  function start(g = selected()) {
+    setup = g && calibrated(g) ? new Calibration(g, wheelProfile()!) : null;
+    dirty = false; listening = null;
+    if (g?.id === usb.usbId && !setup) { setup = new Calibration(g, usb.defaults); persist(); }
   }
-  function capture() {
+  function begin(control?: Control) {
     const g = selected();
-    if (!g || g.id !== draft.id || g.axes.length !== draft.axes || g.buttons.length !== draft.buttons) return start();
-    const now = channels(g), error = (text: string) => { message.textContent = text; };
-    if (step < 0) return show(0);
-    if (step === 0) rest = now;
-    else if (step <= 4) {
-      const t = travel(rest, now, step <= 2 ? g.axes.length : now.length);
-      if (!t) return error('No clear movement. Hold the control at the end of its travel.');
-      if (step === 1) draft.left = t;
-      if (step === 2) {
-        if (t.channel !== draft.left!.channel || (t.end - t.rest) * (draft.left!.end - t.rest) >= 0) return error('Use the same steering axis in the opposite direction.');
-        draft.right = t;
-      }
-      if (step >= 3 && t.channel === draft.left!.channel) return error('Center the wheel before capturing a pedal.');
-      if (step === 3) draft.gas = t;
-      if (step === 4) {
-        draft.brake = t;
-        if (!valid(draft as Profile)) return error('Release the throttle and press only the brake.');
-      }
-    } else if (step < 8) {
-      const pressed = g.buttons.flatMap((b, i) => b.pressed ? [i] : []);
-      if (pressed.length !== 1) return error('Hold one button or select Skip.');
-      const candidate = { ...draft, [buttons[step - 5]]: pressed[0] };
-      if (!valid(candidate as Profile)) return error('Already assigned. Choose another button or skip.');
-      draft = candidate;
-    } else {
-      const p = draft as Profile;
-      if (!valid(p)) return error('Incomplete calibration. Select Start over.');
-      const r = readWheel(p, g);
-      if (r.gas || r.brake || r.up || r.down || r.hand || Math.abs(r.steer) > .12) return error('Center the wheel and release all controls to save.');
-      const saved = saveWheel(p);
-      start(); message.textContent = saved ? 'Saved on this device.' : 'Storage unavailable. Active for this visit only.';
-      return;
-    }
-    show(step + 1);
+    if (!g || control && !setup?.result) return;
+    setup = new Calibration(g, control ? setup!.result! : undefined, control);
+    dirty = true; listening = null;
   }
+  for (const k of Object.keys(tiles) as Control[]) tiles[k].el.onclick = () => begin(k);
+  device.onchange = () => start();
+  action.onclick = async () => {
+    if (dirty || listening) { start(); return; }
+    if (usb.connected()) { usb.disconnect(); return; }
+    const g = selected();
+    if (setup) return;
+    // A G29 can appear as an unconfigured Gamepad before the USB picker opens.
+    if (usb.supported() && (!g || /\bG29\b|046d.*c24f/i.test(g.id) || g.mapping === 'standard')) {
+      waiting = true;
+      try { await usb.connect(); }
+      catch { if (g && isWheel(g)) begin(); }
+      finally { waiting = false; }
+    } else if (g) begin();
+  };
+  const text = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
   function update() {
-    const all = pads(), signature = JSON.stringify(all.map(g => [g.index, g.id, g.axes.length, g.buttons.length]));
-    if (signature !== list) {
-      list = signature;
-      const preferred = all.find(g => wheelProfile()?.id === g.id) ?? all.find(isWheel) ?? all[0];
+    const all = pads(), list = JSON.stringify(all.map(g => [g.index, g.id, g.axes.length, g.buttons.length]));
+    if (list !== signature) {
+      signature = list;
+      const previous = device.value ? selected() : undefined;
+      const preferred = all.find(g => g.id === usb.usbId) ?? previous ?? all.find(calibrated) ?? all.find(isWheel) ?? all[0];
       device.replaceChildren(...all.map(g => new Option(g.id, String(g.index))));
       if (preferred) device.value = String(preferred.index);
-      else device.append(new Option('Waiting for a wheel…', ''));
-      next.disabled = device.disabled = !preferred;
-      start();
+      device.hidden = all.length < 2;
+      start(preferred);
     }
-    const g = all.find(g => g.index === Number(device.value)), p = step < 0 ? wheelProfile() : draft as Profile;
-    const r = g && p && valid(p) ? readWheel(p, g) : null;
-    bars[0](r?.steer ?? 0, true); bars[1](r?.gas ?? 0); bars[2](r?.brake ?? 0);
-    keys.textContent = r ? [r.up && 'Shift up', r.down && 'Shift down', r.hand && 'Handbrake'].filter(Boolean).join('   ·   ') :
-      g ? channels(g).slice(0, g.axes.length).map((x, i) => 'A' + (i + 1) + '  ' + x.toFixed(2)).join('    ') : '';
+    const g = all.find(g => g.index === Number(device.value));
+    if (g) setup?.sample(g);
+    const p = setup?.draft, ready = setup?.result, active = setup?.active;
+    const r = g && ready ? readWheel(ready, g) : null;
+    const neutral = !r || (!r.gas && !r.brake && !r.hand && !r.up && !r.down && Math.abs(r.steer) <= .12);
+    if (dirty && ready && neutral) persist();
+    if (g && ready && listening) {
+      const presses = g.buttons.flatMap((b, i) => b.pressed ? [i] : []);
+      if (!presses.length) released = true;
+      if (released && presses.length === 1) {
+        const i = presses[0], candidate = { ...ready, [listening]: ready[listening] === i ? undefined : i };
+        if (valid(candidate)) { Object.assign(ready, candidate); if (!dirty) persist(); listening = null; }
+
+        released = false;
+      }
+    }
+    const now = g ? channels(g) : [];
+    // While learning, use the available hardware range. The peak so far would always read 100%.
+    const amount = (t?: Travel) => {
+      if (!t) return 0;
+      const limit = t.end > t.rest ? 1 : t.channel < g!.axes.length ? -1 : 0;
+      return Math.max(0, Math.min(1, (now[t.channel] - t.rest) / (limit - t.rest)));
+    };
+    tiles.steer.paint(r?.steer ?? amount(p?.right) - amount(p?.left), active === 'steer', !!p?.right && active !== 'steer');
+    tiles.gas.paint(r?.gas ?? amount(p?.gas), active === 'gas', !!p?.gas && active !== 'gas');
+    tiles.brake.paint(r?.brake ?? amount(p?.brake), active === 'brake', !!p?.brake && active !== 'brake');
+
+    for (const t of Object.values(tiles)) t.el.disabled = dirty || !ready || !neutral || !!listening;
+    for (const { el, status, k } of keys) {
+      const i = p?.[k];
+      el.disabled = dirty || !ready;
+      text(status, listening === k ? '…' : '');
+      el.classList.toggle('bound', i !== undefined);
+      el.classList.toggle('engaged', listening === k || !!r?.[k]);
+    }
+    const pending = usb.connected() && !all.some(g => g.id === usb.usbId);
+    const label = waiting || pending ? 'Connecting…' : !setup ? 'Connect wheel' : dirty ? 'Calibrating wheel' : 'Wheel connected';
+    if (action.getAttribute('aria-label') !== label) {
+      action.title = setup && !dirty ? '' : label;
+      action.setAttribute('aria-label', label);
+      action.classList.toggle('connected', label === 'Wheel connected');
+    }
+    action.disabled = waiting || !!setup && !dirty && !usb.connected();
+    if (dirty) action.title = 'Cancel calibration';
+    else if (usb.connected() && !pending) action.title = 'Disconnect wheel';
+    mode.hidden = !ready || dirty || (p?.up === undefined && p?.down === undefined);
+    text(mode, gearbox() === 'auto' ? 'Auto' : 'Manual');
   }
-  device.onchange = start; back.onclick = close; next.onclick = capture;
-  skip.onclick = () => show(step + 1);
-  restart.onclick = () => { start(); show(0); };
-  forget.onclick = () => { const saved = saveWheel(null); start(); if (!saved) message.textContent = 'Storage unavailable. Cleared for this visit only.'; };
-  return { name: 'wheel', el, open() { update(); next.focus(); }, update, nav() { return true; } };
+  return { heading, update, capturing: () => !!listening || dirty,
+    cells: [tiles.gas.el, tiles.brake.el, tiles.steer.el, null, gears] };
 }
