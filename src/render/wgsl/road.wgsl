@@ -56,7 +56,7 @@ fn road_ground(i0: RoadIn) -> Ground {
   let x = d - line; let lat = abs(abs(x) - .78); let e2 = foot.x * foot.x * .0833; let t1 = cov(lat, .128, .086, e2); let t2 = cov(abs(abs(x - (n3.x - .5) * .62) - .77), .17, .05, e2 + .384 * v3.x); let trk = max(t1, t2 * .55) * on; var tyre = vec4f(0); if (i.hand > 0) { tyre = tyre_tracks(vec2f(d, s0 + p.y)); } let ridge = cov(abs(lat - (.155 + (r2 - .5) * .04)), .05, 0, e2 + .0016 * v2.x) * on;
 
   // --- stones, finer in the repairs
-  let pe = patchd + (b2 - .5) * .016; let pm = cov(pe, .0012, -.0012, .000256 * v2.z + in_pixel(patchd)); let k = select(1 / 1.5, 1 / 1.04, pm > .5); let R = vec2f(.93232729, .36161543);       // turned by .37 rad
+  let pe = patchd + (b2 - .5) * .016; let pm = cov(pe, .0012, -.0012, .000256 * v2.z + in_pixel(patchd)); let k = select(1 / 1.5, 1 / 1.04, pm > .5); const R = vec2f(.93232729, .36161543);       // turned by .37 rad. const and not let: Firefox refuses the shader otherwise, because this function reads an override (REF)
   let au = vec2f(R.x * d - R.y * p.y, R.y * d + R.x * p.y) * k + fract(vec2f(-R.y, R.x) * (s0 * k)); let ax = vec2f(R.x * dx.x - R.y * dx.y, R.y * dx.x + R.x * dx.y) * k; let ay = vec2f(R.x * dy.x - R.y * dy.y, R.y * dy.x + R.x * dy.y) * k;
   var cs = textureSampleGrad(aggColor, sharpRepeat, au, ax, ay).rgb; let an = textureSampleGrad(aggShape, sharpRepeat, au, ax, ay); let hs = an.w * 4 - 3; let idn = an.z; let gs = slope_of(an.xy); var g = vec2f(R.x * gs.x + R.y * gs.y, -R.y * gs.x + R.x * gs.y);
   let ls = lg + log2(k * 1.5); let ka = keep(ls, vec4f(1.52, 1.52, 1.22, 1.37), vec4f(-8.97, -7.68, -7.22, -7.28), vec4f(-7.68, -8.97, -7.22, -7.29)); let vh = .3015 * (1 - ka.w) * near; let vid = .0739 * (1 - ka.z) * near; let slost = .1419 * (1 - .5 * (ka.x + ka.y)) * near;
@@ -109,7 +109,7 @@ fn road_ground(i0: RoadIn) -> Ground {
   // --- beyond the broken edge: sand, gravel, moss, needles
   let off = cov(over + (b2 - .5) * .030 + (r2 - .5) * .040, -.0025, .0025, .0009 * v2.z + .0016 * v2.x + po);
   if (off > .001) {
-    let mk = cov(g1 + (r2 - .5) * .3, .46, .54, v1.y + .09 * v2.x); let ka2 = 1 / 1.3; let kb = 1 / (1.3 * 1.23); let ra = vec2f(-.32328957, .94630009);       // second layer turned by 1.9 rad
+    let mk = cov(g1 + (r2 - .5) * .3, .46, .54, v1.y + .09 * v2.x); let ka2 = 1 / 1.3; let kb = 1 / (1.3 * 1.23); const ra = vec2f(-.32328957, .94630009);       // second layer turned by 1.9 rad; const like R
     let q = vec2f(d + rise.x, p.y); let qx = vec2f(dx.x + rise.y, dx.y); let qy = vec2f(dy.x + rise.z, dy.y);       // height counts like distance, so that nothing is stretched where the shoulder falls steeply
     let ua = q * ka2 + vec2f(0, fract(s0 * ka2)); let ub = vec2f(ra.x * q.x - ra.y * q.y, ra.y * q.x + ra.x * q.y) * kb + fract(vec2f(-ra.y, ra.x) * (s0 * kb) + vec2f(.37, .61)); let bx = vec2f(ra.x * qx.x - ra.y * qx.y, ra.y * qx.x + ra.x * qx.y) * kb; let by = vec2f(ra.x * qy.x - ra.y * qy.y, ra.y * qy.x + ra.x * qy.y) * kb;
     var c = vec3f(0); var m = vec2f(0); if (mk < .999) { c = textureSampleGrad(tileColor, sharpRepeat, ua, T_MUD, qx * ka2, qy * ka2).rgb * (1 - mk); m = slope_of(textureSampleGrad(tileShape, sharpRepeat, ua, T_MUD, qx * ka2, qy * ka2).xy) * (1 - mk); }
