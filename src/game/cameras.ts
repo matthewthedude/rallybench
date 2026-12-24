@@ -3,6 +3,7 @@ import type { CameraMode, CarState, Settings } from '../types.ts';
 import { centrePoint, type Solid, type StagePoint, type Track } from '../world/track.ts';
 import { turn } from '../physics/state.ts';
 import type { Jerk } from '../damage/model.ts';
+import { STAGE } from '../stages/index.ts';
 import { FINISH, START } from './stage.ts';
 import { carMatrix, clamp, lookAt, m4, mul, nudge, sst, vnoise, type M4 } from './mat.ts';
 
@@ -41,29 +42,10 @@ const base = (c: { p: number[]; t: number[] }) => lookAt(c.p[0], c.p[1], c.p[2],
 
 /** One camera beside the road or on another vehicle, valid while the car is between from and to. */
 export interface Shot { name: string; from: number; to: number; kind: 'stand' | 'ride' | 'track' | 'drone' | 'clamp' | 'cockpit' | 'chase' | 'line' | 'poster'; s?: number; d?: number; h?: number; d2?: number; h2?: number; lead?: number; lead2?: number; x?: number; y?: number; z?: number; fov: number; fov2?: number; near?: number; lag?: number; aim?: [number, number, number] }
-/** The cuts of the replay along the stage. Most places are those of the film (ext_a.py, ext_b.py). */
-export const SHOTS: Shot[] = [
-  { name: 'start', kind: 'stand', from: -99, to: 46, s: 3.4, d: 3.0, h: .62, fov: 24, fov2: 54, near: 9 },
-  { name: 'chase', kind: 'ride', from: 46, to: 122, lead: -7.6, x: -.5, z: .95, fov: 46 },
-  { name: 'bend', kind: 'stand', from: 122, to: 214, s: 190, d: -3.4, h: 1.2, fov: 22, fov2: 44, near: 12 },
-  { name: 'cabin', kind: 'cockpit', from: 214, to: 300, fov: 66 },
-  { name: 'front', kind: 'ride', from: 300, to: 395, lead: 12.6, lead2: 9, x: 1.4, y: -1.6, z: .46, fov: 30, aim: [0, 1.6, .74] },
-  { name: 'rear', kind: 'ride', from: 395, to: 452, lead: -8.2, lead2: -7.3, x: .6, y: 2, z: .66, fov: 42, aim: [.1, -1.5, .8] },
-  { name: 'left three', kind: 'stand', from: 452, to: 535, s: 497, d: 3.5, h: 1.15, fov: 26, fov2: 50, near: 10 },
-  { name: 'side', kind: 'track', from: 535, to: 632, lead: 1.8, lead2: -1.2, d: 4.9, h: .68, fov: 50, aim: [.5, .4, .62] },
-  { name: 'wheel', kind: 'clamp', from: 632, to: 690, x: 1.66, y: .02, z: .56, fov: 62, aim: [.86, 1.34, .33] },
-  { name: 'right four', kind: 'stand', from: 690, to: 782, s: 741, d: -3.6, h: 1.6, fov: 24, fov2: 46, near: 12 },
-  { name: 'hairpin', kind: 'stand', from: 782, to: 868, s: 843, d: 9, h: 1.55, fov: 29, fov2: 40, near: 9 },
-  { name: 'drone', kind: 'drone', from: 868, to: 1035, lead: -12.5, lead2: -48, h: 6.5, h2: 24, fov: 58 },
-  { name: 'cabin', kind: 'cockpit', from: 1035, to: 1128, fov: 66 },
-  { name: 'final', kind: 'stand', from: 1128, to: 1222, s: 1196, d: -3.2, h: .6, fov: 33, fov2: 40, near: 8 },
-  { name: 'jump', kind: 'stand', from: 1222, to: 1296, s: 1272, d: 3.3, h: .55, fov: 23, fov2: 40, near: 13 },
-  { name: 'side', kind: 'track', from: 1296, to: 1382, lead: 2.6, lead2: -2.6, d: -4.6, h: .8, fov: 46, aim: [-.3, .2, .62] },
-  { name: 'left five', kind: 'stand', from: 1382, to: 1470, s: 1443, d: 4.1, h: 1.3, fov: 22, fov2: 46, near: 12 },
-  { name: 'finish', kind: 'stand', from: 1470, to: 1538, s: 1549, d: -3.3, h: 1.5, fov: 20, fov2: 42, near: 14 },
-];
+/** The cuts of the replay along the stage. */
+export const SHOTS: Shot[] = STAGE.shots;
 /** The car comes to rest in front of this one; s = 16 m behind the place where that happens (stopFor). */
-export const STOP: Shot = { name: 'stop', kind: 'stand', from: 1538, to: 9999, s: 1592, d: 2.7, h: .85, fov: 20, fov2: 34, near: 12 };
+export const STOP: Shot = STAGE.stop;
 /** The last camera for somebody who crosses the finish line at v m/s. */
 export const stopFor = (v: number): Shot => ({ ...STOP, s: clamp(FINISH + 18 + v * v / 16.8, STOP.s!, 1603) });
 /** Cameras that fit everywhere, and the slow look at the car on the start line: x, y, z in car space, moving by d2, lead2, h2 in two seconds. It looks ahead: behind the start the land ends. */
@@ -71,10 +53,10 @@ export const CHASE: Shot = { name: 'chase', kind: 'chase', from: 0, to: 0, fov: 
 /** The same before a race: from behind on both cars, on the way to the own one. For somebody who starts on the left, and on the right. */
 export const GRID: readonly Shot[] = [1, -1].map(k => ({ ...LINE, name: 'grid', x: 2.2 * k, y: -7.8, z: .62, d2: -1.3 * k, h2: .24, lead2: 1.7, aim: [1.2 * k, 3, .72] }));
 
-/** Behind the menu: the car stands in the dark wood, its lamps shine on the wet road and into the mist. Place of the car (s, d) and how far its front wheels are turned (-1 ... 1). */
-export const MENU = { s: 388, d: .25, steer: -.45 };
+/** Behind the menu. Place of the car (s, d) and how far its front wheels are turned (-1 ... 1). */
+export const MENU = STAGE.menu;
 /** The camera of the menu: x, y, z = middle of its slow way, and aim, in car space. */
-export const POSTER: Shot = { name: 'poster', kind: 'poster', from: 0, to: 0, x: -3.6, y: 8.4, z: .62, fov: 40, aim: [0, .4, .66] };
+export const POSTER: Shot = STAGE.poster;
 /** The room of an online race: the same wood, two cars side by side, above them dark trees for the start list. Place of the own car, and how far behind and to the left of it the other one stands. */
 export const ROOM = { d: 1.45, behind: .9, left: 2.95, side: -.04 }, PAIR: Shot = { ...POSTER, name: 'pair', x: -4.2, y: 11.8, z: .78, aim: [0, .2, 1.98] };
 

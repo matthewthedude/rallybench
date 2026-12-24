@@ -2,6 +2,7 @@
 import type { CarEvent, CarState } from '../types.ts';
 import { between, lerpCar, loadCar, newCarState, storeCar, STATE_SIZE } from '../physics/state.ts';
 import { CAR } from '../physics/params.ts';
+import { OWN_KEY } from '../stages/index.ts';
 
 /** Pictures per second on the tape. */
 export const TAPE_HZ = 60;
@@ -25,7 +26,7 @@ export class Tape {
 }
 
 // ---------------------------------------------------------------- best run
-const KEY = 'trollvei84.best', HZ = 15, N = 9;
+const KEY = 'trollvei84.best' + OWN_KEY, HZ = 15, N = 9;
 export interface Best { time: number; splits: number[]; ghost: Ghost | null }
 
 /** Place and attitude of the best run, 15 times a second. */

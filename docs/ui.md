@@ -29,7 +29,7 @@ if (dash.draw(car, hud)) upload(dash.canvas);
 
 ## The race for two
 
-*Race online* in the menu asks: a random opponent or a friend? The entry is only there when the server has rooms.
+*Race online* in the menu asks: a random opponent or a friend? The entry is only there when the server has rooms, and only on the first [stage](stages.md), where the races are.
 
 `new UI(…, { seek, race, voice })`: `seek` looks for an opponent (`Seeker` in `src/net/seek.ts`), in the game for one and on the page of a race. `race` makes the interface of a race page; `RaceDesk` (`race.ts`) is all that it knows of the race: who is there, his name, how far he has loaded, times, and what can be asked for (`ready`, `touch`, `decline`, `lobby`, `next`, `fresh`, `back`, `leave`). `voice` is the [voice chat](#voice-chat). `on.friend(contact)` opens a new room.
 

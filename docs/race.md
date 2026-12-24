@@ -2,7 +2,7 @@
 
 *Race online* in the menu leads to an opponent: *Random opponent* looks for somebody who is looking too, *A friend* opens a room and gives a link to it, and whoever opens the link is the opponent. He has the same car with green paint and the number 17. Both start at the same moment on a wider road, the shorter time wins, penalties included, and the two agree before the start whether the cars can hit each other. If both want to, they can talk to each other meanwhile: [voice chat](voice.md).
 
-The race is a page of its own: `?race=CODE`, six letters and figures, or `?race=any` for a page that looks for an opponent. What is different there is decided once, while the page loads (`WIDE` in `src/world/wide.ts`). A solo page has the old stage, the old shaders and the old physics, and a race never goes to the world board or to the best times of this computer.
+The race is a page of its own: `?race=CODE`, six letters and figures, or `?race=any` for a page that looks for an opponent. What is different there is decided once, while the page loads (`WIDE` in `src/world/wide.ts`). It always shows the first [stage](stages.md), whatever the player has chosen in the menu. A solo page has the old stage, the old shaders and the old physics, and a race never goes to the world board or to the best times of this computer.
 
 | File | Content |
 | --- | --- |

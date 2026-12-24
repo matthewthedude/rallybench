@@ -9,7 +9,7 @@
  *
  *  Behind both ends the world goes on as its own mirror image (ends.ts): s < 0 and s > length are places like all others, for 300 m each. Only the drive of the film knows nothing of them. */
 import type { Pack } from '../core/pack.ts';
-import { endAt, foldS, reflect, reflectDir } from './ends.ts';
+import { endAt, foldS, PLANES, planesOf, reflect, reflectDir, type Planes } from './ends.ts';
 import { cos, sin } from '../physics/num.ts';
 import { narrow, widen } from './wide.ts';
 
@@ -96,6 +96,8 @@ export class Track {
   readonly solids: Solid[] = [];
   /** seconds that the film's car needs for the stage */
   readonly runTime: number;
+  /** where the world begins to repeat itself in the mirror */
+  private planes: Planes = PLANES;
   /** the stage that was loaded last, for things that only need the height of the ground */
   static last: Track | null = null;
 
@@ -119,10 +121,10 @@ export class Track {
   /** Where something that was chosen for the stage of the film, d metres beside the road, stands here. */
   side(d: number): number { return d; }
 
-  /** From packs that are read already (Node: read the files, then parsePack of core/pack.ts). Without the run, runAt and runAtS stay at zero. */
-  static async from(track: Pack<TrackMeta>, run?: Pack<RunMeta>): Promise<Track> {
+  /** From packs that are read already (Node: read the files, then parsePack of core/pack.ts). Without the run, runAt and runAtS stay at zero. `finish` = StageInfo.finish, for a track of another stage than that of the page. */
+  static async from(track: Pack<TrackMeta>, run?: Pack<RunMeta>, finish?: Planes[2]): Promise<Track> {
     const all = async (p: Pack<any>) => { const k = Object.keys(p.entries), v = await Promise.all(k.map(q => p.get(q))); return Object.fromEntries(k.map((q, i) => [q, v[i]])); };
-    return new this(track.meta, await all(track), run ? run.meta : null, run ? await all(run) : {});
+    const t = new this(track.meta, await all(track), run ? run.meta : null, run ? await all(run) : {}); if (finish) t.planes = planesOf(finish); return t;
   }
 
   /** From the asset folder. */
@@ -133,7 +135,7 @@ export class Track {
   // ---------------------------------------------------------------- centre line
   /** The centre line at s. */
   sample(s: number, out: CentrePoint = centrePoint()): CentrePoint {
-    if (s < 0 || s > this.length) { const end = s < 0 ? 1 : 2; this.sample(clamp(foldS(s), 0, this.length), out); reflect(end, out); out.heading = 2 * this.H[end === 1 ? 0 : this.n - 1] - out.heading; out.slope = -out.slope; out.s = s; return out; }
+    if (s < 0 || s > this.length) { const end = s < 0 ? 1 : 2; this.sample(clamp(foldS(s), 0, this.length), out); reflect(end, out, this.planes); out.heading = 2 * this.H[end === 1 ? 0 : this.n - 1] - out.heading; out.slope = -out.slope; out.s = s; return out; }
     const f = clamp(s / this.ds, 0, this.n - 1.000001), i = Math.floor(f), u = f - i, w = 1 - u, j = i + 1;
     out.s = f * this.ds; out.x = this.X[i] * w + this.X[j] * u; out.y = this.Y[i] * w + this.Y[j] * u; out.z = this.Z[i] * w + this.Z[j] * u; out.heading = this.H[i] * w + this.H[j] * u; out.curvature = this.K[i] * w + this.K[j] * u; out.bank = this.B[i] * w + this.B[j] * u;
     out.edgeL = this.EL[i] * w + this.EL[j] * u; out.edgeR = this.ER[i] * w + this.ER[j] * u; out.open = this.OP[i] * w + this.OP[j] * u; out.lineD = this.LD[i] * w + this.LD[j] * u; out.lineV = this.LV[i] * w + this.LV[j] * u;
@@ -145,7 +147,7 @@ export class Track {
 
   /** World position of (s, d) on the ground. */
   toWorld(s: number, d: number, out: Vec3 = { x: 0, y: 0, z: 0 }): Vec3 {
-    if (s < 0 || s > this.length) return reflect(s < 0 ? 1 : 2, this.toWorld(clamp(foldS(s), 0, this.length), d, out));
+    if (s < 0 || s > this.length) return reflect(s < 0 ? 1 : 2, this.toWorld(clamp(foldS(s), 0, this.length), d, out), this.planes);
     const f = clamp(s / this.ds, 0, this.n - 1.000001), i = Math.floor(f), u = f - i, h = this.H[i] + (this.H[i + 1] - this.H[i]) * u, c = cos(h), q = sin(h);
     out.x = this.X[i] + (this.X[i + 1] - this.X[i]) * u + c * d; out.y = this.Y[i] + (this.Y[i + 1] - this.Y[i]) * u - q * d; out.z = this.height(s, d); return out;
   }
@@ -153,7 +155,7 @@ export class Track {
   /** Stage coordinates of a world position. hintS = s of the last call for the same thing (the car, a wheel): then the result is exact, continuous and costs two or three steps. Without it the place is looked up on a map of the stage.
    *  Behind the start s is negative, behind the finish it is larger than the length. */
   project(x: number, y: number, hintS = NaN, out: StagePoint = { s: 0, d: 0 }): StagePoint {
-    const end = endAt(x, y); if (end) { const p = this.place; p.x = x; p.y = y; reflect(end, p); this.find(p.x, p.y, foldS(hintS), out); out.s = end === 1 ? -out.s : 2 * this.length - out.s; return out; }
+    const end = endAt(x, y, this.planes); if (end) { const p = this.place; p.x = x; p.y = y; reflect(end, p, this.planes); this.find(p.x, p.y, foldS(hintS), out); out.s = end === 1 ? -out.s : 2 * this.length - out.s; return out; }
     return this.find(x, y, foldS(hintS), out);
   }
   private place = { x: 0, y: 0 };
@@ -188,7 +190,7 @@ export class Track {
 
   /** Unit normal of the ground in the world, taken over a patch of the size of a tyre print (2e, metres). */
   normal(s: number, d: number, out: Vec3 = { x: 0, y: 0, z: 1 }, e = .09): Vec3 {
-    if (s < 0 || s > this.length) return reflectDir(s < 0 ? 1 : 2, this.normal(clamp(foldS(s), 0, this.length), d, out, e));
+    if (s < 0 || s > this.length) return reflectDir(s < 0 ? 1 : 2, this.normal(clamp(foldS(s), 0, this.length), d, out, e), this.planes);
     const f = clamp(s / this.ds, 0, this.n - 1.000001), i = Math.floor(f), dh = this.H[i + 1] - this.H[i], h = this.H[i] + dh * (f - i), sn = sin(h), cs = cos(h);
     const ga = (this.height(s + e, d) - this.height(s - e, d)) / (2 * e) / Math.max(1 - d * dh / this.ds, .25), gr = (this.height(s, d + e) - this.height(s, d - e)) / (2 * e), nx = -(ga * sn + gr * cs), ny = -(ga * cs - gr * sn), l = 1 / Math.sqrt(nx * nx + ny * ny + 1); out.x = nx * l; out.y = ny * l; out.z = l; return out;
   }

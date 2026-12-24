@@ -8,6 +8,7 @@ import { paper } from './paper';
 import { asText } from './results';
 import { BigMap, keptRoad } from './roadmap';
 import { driveHints } from './hud';
+import { fileOf, STAGE } from '../stages';
 import { sign } from './sign';
 import { count, type Standing } from './times';
 import { keys, pads } from './widgets';
@@ -20,10 +21,10 @@ export function authorLink(before = ''): HTMLAnchorElement { const a = h('a', 'a
 export function madeBy(): HTMLAnchorElement { const a = authorLink(); a.classList.add('made'); a.replaceChildren(h('small', '', 'Made by'), h('span', 'line', ...a.childNodes)); return a; }
 
 /** The road sign that is the title of the game: place and distance, as on the yellow signs beside Norwegian roads. */
-export function titleSign(): HTMLElement { const e = h('div', 'titlesign'); e.append(sign(592, 108, 42), h('span', 'place', 'Trollvei'), h('span', 'km', '84')); return e; }
+export function titleSign(): HTMLElement { const e = h('div', 'titlesign'); e.append(sign(592, 108, 42), h('span', 'place', STAGE.sign[0]), h('span', 'km', STAGE.sign[1])); return e; }
 
 /** Frame of the film as background; stays away when the file is missing. */
-function still(): HTMLElement { const e = h('div', 'still'), img = new Image(); img.alt = ''; img.onload = () => { e.append(img); requestAnimationFrame(() => e.classList.add('on')); }; img.src = 'assets/ui/still.avif'; return e; }
+function still(): HTMLElement { const e = h('div', 'still'), img = new Image(); img.alt = ''; img.onload = () => { e.append(img); requestAnimationFrame(() => e.classList.add('on')); }; img.src = 'assets/' + fileOf('ui/still.avif'); return e; }
 
 // ------------------------------------------------------------------ loading
 export interface LoadPage { el: HTMLElement; set(progress: number, step: string, detail?: string): void; setMap(m: StageMap): void; tick(): void; /** Enter was pressed: true = it was meant for this page */ ok(): boolean }
@@ -33,7 +34,7 @@ export interface LoadMate { /** what stands beside the own figure */ readonly el
 /** mate = the page of a race: whoever else comes into the picture, and how far he is, is his business */
 export function loadPage(mate: LoadMate | null = null): LoadPage {
   const step = new Txt(), detail = new Txt(), pct = new Txt(), name = h('b', 'step'), more = h('span', 'detail'), num = h('b', 'pct'), no = new Txt(), plate = h('b', 'number'), big = new BigMap(!!mate); name.append(step.node); more.append(detail.node); num.append(pct.node, h('small', '', '%')); plate.append(no.node);
-  const el = h('section', mate ? 'load two' : 'load', still(), h('header', '', titleSign(), p('sub', mate ? 'Special stage 7, wet tarmac, widened for two cars' : 'Special stage 7, wet tarmac')), big.el, h('div', 'state', mate ? plate : null, num, h('div', '', name, more)), mate?.el ?? null, h('footer', 'hints', ...driveHints()), mate?.quit ?? null); let last = performance.now();
+  const el = h('section', mate ? 'load two' : 'load', still(), h('header', '', titleSign(), p('sub', STAGE.line + (mate ? ', widened for two cars' : ''))), big.el, h('div', 'state', mate ? plate : null, num, h('div', '', name, more)), mate?.el ?? null, h('footer', 'hints', ...driveHints()), mate?.quit ?? null); let last = performance.now();
   const road = mate && keptRoad(); if (road) big.setMap(road, true); mate?.draws(big);
   return {
     el, ok: () => mate?.ok() ?? false,
@@ -61,7 +62,7 @@ export function controlsPage(race = false, more: Keys[1] = []): HTMLElement {
 
 // ------------------------------------------------------------------ credits
 const CREDITS: [string, string | (() => Node)][] = [['Made by', () => authorLink()], ['Film and game', 'Made with Claude: first a short film in Blender, then the same stage for the browser.'], ['Surfaces and sky', 'Scans from Poly Haven, public domain (CC0). Thank you.'],
-  ['Everything else', 'Car, driver, road, forest, rain and sound were drawn, modelled or computed for this stage.'], ['Not real', 'VARG R4, KESTREL, NORDLYS, HALDEN, ISBRE, FJELLRADIO and the Trollvei stage are invented.']];
+  ['Everything else', 'Car, driver, road, forest, rain and sound were drawn, modelled or computed for this stage.'], ['Not real', 'VARG R4, KESTREL, NORDLYS, HALDEN, ISBRE, FJELLRADIO, the stages Trollvei and Bealach na Mara and the village of Port Fearna are invented.']];
 export function creditsPage(): HTMLElement { const l = h('dl'); for (const [who, what] of CREDITS) l.append(h('dt', '', who), h('dd', '', typeof what === 'string' ? what : what())); return h('div', 'body', h('header', '', h('h2', '', 'Credits')), l); }
 
 // ------------------------------------------------------------------ paper: the time card
@@ -80,7 +81,7 @@ export function card(s: HudState, map: StageMap | null, units: Units, driver = '
   r.splits.forEach((t, i) => { const d = s.splits[i]?.delta; row('', 'Split ' + (i + 1), map ? distance(map.splits[i] - map.start, units) : '', figures(clock(t, 2, true), n), d == null ? '' : delta(d)); }); if (r.penalties) row('red', 'Penalties', '', [inked(h('b', '', `+${r.penalties.toFixed(0)} s`), n)], h('small', '', 'in the time'));
   row('total', 'Finish', distance(way, units), figures(clock(r.time, 2, true), n), r.previousBest !== null ? delta(r.time - r.previousBest) : '');
   const foot = (a: string, b: string) => h('div', '', h('small', '', a), h('b', '', b)), stamp = r.best ? h('div', 'stamp', r.previousBest === null ? 'First time' : 'New best') : null; stamp?.style.setProperty('--n', String(n + 1)); const place = ranked ? [foot('Place in the world', ''), foot('To the first', ''), foot('To the next', '')] : [];
-  paper(document.documentElement); const el = h('div', 'paper card', head('Time card', driver ? h('span', 'who', 'Driver', inked(h('bdi', '', driver), 3)) : 'Special stage 7', h('span', 'box', '84')), rows, h('div', 'foot', foot('Top speed', `${speed(r.topSpeed, units)} ${units}`), foot('Average', whole ? `${speed(way / Math.max(1, r.time - r.penalties), units)} ${units}` : '–'), foot('Best time', best === null ? '–' : clock(best, 2, true)), ...place), h('footer', '', 'Trollvei 84, special stage 7', authorLink('Made by')), stamp);
+  paper(document.documentElement); const el = h('div', 'paper card', head('Time card', driver ? h('span', 'who', 'Driver', inked(h('bdi', '', driver), 3)) : 'Special stage ' + STAGE.number, h('span', 'box', '84')), rows, h('div', 'foot', foot('Top speed', `${speed(r.topSpeed, units)} ${units}`), foot('Average', whole ? `${speed(way / Math.max(1, r.time - r.penalties), units)} ${units}` : '–'), foot('Best time', best === null ? '–' : clock(best, 2, true)), ...place), h('footer', '', 'Trollvei 84, special stage ' + STAGE.number, authorLink('Made by')), stamp);
   const fill = (i: number, a: string, b: string) => { place[i].firstElementChild!.textContent = a; place[i].lastElementChild!.replaceChildren(...b ? [inked(h('span', '', b), i + 5)] : []); };
   return { el, text: asText(r, way, units, driver), world(w, known = false) {
     if (!ranked) return; if (!w) { place[0].replaceChildren(h('small', 'later', 'The world table cannot be reached now, your best run is sent later.')); place[1].remove(); place[2].remove(); return; }

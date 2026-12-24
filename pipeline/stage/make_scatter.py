@@ -37,7 +37,8 @@ def thicket(end):
     return out
 
 
-THICK = {end: thicket(end) for end in (1, 2)}
+THICK = {end: {} if hasattr(R, "OPEN_ENDS") else thicket(end) for end in (1, 2)}                    # open country has nothing to hide
+FAR.update(getattr(PL, "FAR", {})); GAP.update(getattr(PL, "GAP", {}))                         # classes that only another stage has
 
 
 def with_ends(name, p, rot, scale, pick, s, d):

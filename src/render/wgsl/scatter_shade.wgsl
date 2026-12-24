@@ -43,8 +43,11 @@ struct LeafOut { @builtin(position) pos: vec4f, @location(0) color: vec3f }
 @fragment fn leaf_fragment(i: LeafOut) -> @location(0) vec4f { return vec4f(i.color, 1); }
 
 struct SolidOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @location(1) normal: vec3f, @location(2) color: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat) layer: u32, @location(5) e: vec3f, @location(6) g: vec4f, @location(7) vis: vec2f }
+/** Largest distance of the rock parts that stand in front of a mountain side (cut_00 … in the litter.pack of bealach). Between 35 and 80 m they move back along the line of sight, only in the depth: the slope covers them bit by bit, nothing pops and nothing slides. First by a few metres; what still stands before a hollow of the slope then goes far behind it. From further away they would look like masonry, and the slope has its own rock. */
+const SINKS = 150.0;
 @vertex fn solid_vertex(v: VegIn) -> SolidOut {
-  let p = place(v); var o: SolidOut; o.pos = V.viewProj * vec4f(p.rel, 1); o.rel = p.rel; o.normal = p.normal; o.color = vec4f(srgb_to_linear(v.color.rgb) * vary(p.id, variants[p.variant]), v.color.a); o.uv = v.uv; let b = u32(v.light.y * 255 + .5); o.layer = select(b & 7u, 255u, b == 255u); o.vis = vec2f(v.light.x, f32(b >> 3u) / 31);
+  let p = place(v); var o: SolidOut; o.pos = V.viewProj * vec4f(p.rel, 1);
+  if (STAGE > 0 && variants[p.variant].misc.y == SINKS) { let l = length(p.rel); o.pos.z *= l / (l + 9 * smoothstep(35.0, 80.0, l) + 60 * smoothstep(45.0, 70.0, l)); } o.rel = p.rel; o.normal = p.normal; o.color = vec4f(srgb_to_linear(v.color.rgb) * vary(p.id, variants[p.variant]), v.color.a); o.uv = v.uv; let b = u32(v.light.y * 255 + .5); o.layer = select(b & 7u, 255u, b == 255u); o.vis = vec2f(v.light.x, f32(b >> 3u) / 31);
   let s = soft_fetch(p.sd, p.height); o.e = s.e * (1 + vec3f(s.tint.x, 0, s.tint.y) * p.normal.z); o.g = s.g; return o;
 }
 @fragment fn solid_fragment(i: SolidOut) -> @location(0) vec4f {

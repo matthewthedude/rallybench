@@ -2,12 +2,13 @@
 
 Everything lies in a frame that is turned to the sun: a = metres towards the sun, u = metres to the right of it (looking at the sun), h = metres above the smoothed ground.
 Shadows run along a, so cells may be long in this direction and must be fine across it."""
-import math
+import math, os
 import numpy as np
 
 # azimuth like a heading (0 = +Y, clockwise), degrees; box = the part of the stage where this sun shines, with a margin
 SUNS = [dict(name="hero", azimuth=-41.0, elevation=9.0, u=(224.0, 424.0), a=(250.0, 634.0)),               # s = 355 ... 790
         dict(name="final", azimuth=-76.5, elevation=6.9, u=(650.0, 850.0), a=(440.0, 992.0))]             # s = 1055 ... 1604
+if os.environ.get("STAGE_DIR", "stage") != "stage": from suns import SUNS                                # another stage brings its own (pipeline/bealach/assets)
 SIZE = 1.6                                                                                                # angle under which the film's sun is seen, degrees
 FINE, WIDE, GROUND = (.2, 1.0), (2.0, 4.0), (.05, .25)                                                    # texel (u, a) of the volume, of the coarse volume over the whole stage, of the map on the ground
 LAYERS, STEP = 28, .12                                                                                    # height of layer k = e^(STEP k) - 1 metres: 0, .13, .27, .43 ... 24.5

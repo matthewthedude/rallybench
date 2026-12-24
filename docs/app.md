@@ -53,6 +53,7 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `film=1…560` | frame of the main shot: camera and car of the film, time stands still, 40 pictures, then `window.__ready` |
 | `shot=NAME&f=N` | the other shots: `front side wheel rear hairpin jump drone final` |
 | `mb=1` | motion blur; with `film=` the drive runs up to that frame |
+| `stage=bealach` | another stage than the first one, see [stages.md](stages.md); not together with `film`, `shot` and `race` |
 | `s=300` | car standing on the road at 300 m; `cam=cockpit bonnet chase trackside free` |
 | `ghost=12` | with `s=`: the car of a best run stands 12 m ahead |
 | `auto=1` | the computer drives, starts at once (with `s=` from there) |

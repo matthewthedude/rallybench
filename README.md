@@ -39,7 +39,7 @@ VARG, KESTREL, NORDLYS and all other brands on the car, the names on its windows
 
 *Pictures of the running game, nothing is retouched.*
 
-One stage, one car, one weather. Drive alone against the board with the best times of the world, or race side by side against a friend who gets a link from you, or against whoever else is looking for a race right now: the same car in green, on a wider road, and if you both want it the two of you can hit each other. You can watch every run again from outside. The first visit loads about 220 MB; after that the browser has everything. Before the first start the entry form asks for a name and to follow the author on X: a plain link, nothing is checked.
+Two stages, one car: Trollvei, the forest road of the film, and Bealach na Mara, from a pass in the Scottish Highlands down to a fishing village ([docs/stages.md](docs/stages.md)). Drive alone against the board with the best times of the world, or race side by side against a friend who gets a link from you, or against whoever else is looking for a race right now: the same car in green, on a wider Trollvei, and if you both want it the two of you can hit each other. You can watch every run again from outside. The first visit loads about 220 MB; after that the browser has everything. The second stage loads its own ground, light and houses, about 66 MB, when somebody chooses it. Before the first start the entry form asks for a name and to follow the author on X: a plain link, nothing is checked.
 
 ## What you need
 
@@ -112,9 +112,9 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 | `src/net` | board of times, how many are online, the connection of a race, the search for an opponent |
 | `src/audio` | the synthesiser |
 | `src/ui` | menu, instruments, time card; `author.ts` = name and links of the author |
-| `src/world` | the road as numbers |
+| `src/world`, `src/stages` | the road as numbers; what the two stages differ in |
 | `functions` | the board of times (Cloudflare Pages) |
-| `pipeline` | turns the film scene into `public/assets` |
+| `pipeline` | turns the film scene into `public/assets`; `pipeline/bealach` computes the second stage |
 | `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `track.test.ts`, `scores.test.ts`, `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts`, `race.test.ts`, `rooms.test.ts`, `leaks.test.ts` and `steam.test.ts` (steam of a broken engine), `bangs.test.ts` (backfires), `moments.test.ts` (nothing leaps from one picture to the next) |
 | `tools` | pictures, measurements, a robot that plays, the check before a release |
 
@@ -122,7 +122,7 @@ TypeScript and WGSL. The only package inside the game is [meshoptimizer](https:/
 
 ## From the film to the game
 
-Every file in `public/assets` is made by a script in `pipeline/` from the scene of the film: Blender and Cycles bake the light, Python and C++ reduce the shapes, [docs/ASSETS.md](docs/ASSETS.md) describes each format. To run them you need the [film project](https://github.com/matthewthedude/rallybench-film), Blender 5.2, a graphics card with 12 GB, and two folders:
+Every file in `public/assets` is made by a script in `pipeline/`, [docs/ASSETS.md](docs/ASSETS.md) describes each format. The second stage is computed from nothing, how is in [docs/stages.md](docs/stages.md). Everything else comes from the scene of the film: Blender and Cycles bake the light, Python and C++ reduce the shapes. To run these scripts you need the [film project](https://github.com/matthewthedude/rallybench-film), Blender 5.2, a graphics card with 12 GB, and two folders:
 
 ```sh
 export FILM_DIR=/path/to/the/film  BUILD_DIR=/path/for/intermediate/files     # about 20 GB

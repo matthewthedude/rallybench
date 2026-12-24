@@ -47,7 +47,7 @@ export class Scores {
   async send(r: RunResult, id: string, name: string, gear: 'auto' | 'manual', help: number): Promise<Board | null> {
     if (!r.record || r.splits.length !== 3) return this.load(); const board = boardOf(r.record); if (board !== this.board) { this.board = board; this.table = null; }
     const run: Post = { board, id, name, time: cut(r.time), splits: r.splits.map(cut), pen: Math.round(r.penalties), top: r.topSpeed, gear, help: Math.round(help * 100), record: r.record };
-    const put = () => { const m = read(), old = Math.min(m.best[board + ' ' + name] ?? Infinity, ...m.wait.filter(w => w.board === board && w.name === name).map(w => w.time)); if (run.time >= old) return false; m.wait = [...m.wait.filter(w => w.board === board && w.name !== name), run].slice(-3); write(m); this.at = -1e9; return true; };
+    const put = () => { const m = read(), old = Math.min(m.best[board + ' ' + name] ?? Infinity, ...m.wait.filter(w => w.board === board && w.name === name).map(w => w.time)); if (run.time >= old) return false; m.wait = [...m.wait.filter(w => w.board !== board || w.name !== name), run].slice(-3); write(m); this.at = -1e9; return true; };
     put(); const b = await this.load(); return b && this.lost(b, id, name) && put() ? this.load() : b;
   }
   /** The best run of this driver should stand among the first hundred and does not: the table was emptied or the line was taken out. Then the next run counts as the first one again. */

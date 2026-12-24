@@ -10,10 +10,11 @@ import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, "..", "lib")]; sys.dont_write_bytecode = True
 import numpy as np
 from PIL import Image
+if os.environ.get("STAGE_DIR", "stage") != "stage": sys.path.append(os.path.join(os.environ["FILM_DIR"], "assets"))
 from frame import *
 from pack import write_pack
 Image.MAX_IMAGE_PIXELS = None
-BUILD = os.path.join(os.environ["BUILD_DIR"], "sun")
+BUILD = os.path.join(os.environ["BUILD_DIR"], "sun"); STAGE = os.environ.get("STAGE_DIR", "stage")
 LOOK = 1.2                                                                                                # solid things look so many metres ahead, because their own shadow is in the volume too
 BLUR, COARSE = 16.0, 8.0                                                                                  # width of the blur and texel of the volume that the haze compares with
 
@@ -73,7 +74,7 @@ def avif(path, a, q):
 
 
 if __name__ == "__main__":
-    tag, q, qg, OUT = option("tag", "final"), option("quality", 70), option("ground", 70), option("out", os.path.join(HERE, "..", "..", "public", "assets", "sun")); os.makedirs(OUT, exist_ok=True); vol, gnd, hgt, suns = [], [], [], []
+    tag, q, qg, OUT = option("tag", "final"), option("quality", 70), option("ground", 70), option("out", os.path.join(HERE, "..", "..", "public", "assets", *(["sun"] if STAGE == "stage" else [STAGE, "sun"]))); os.makedirs(OUT, exist_ok=True); vol, gnd, hgt, suns = [], [], [], []
     for s in SUNS:
         f, n = Frame(s), s["name"]
         data = {k: baked(tag, n, k) for k in ("volume", "ground", "wide")}
@@ -83,7 +84,7 @@ if __name__ == "__main__":
             d = data[kind]; v = quiet(d["v"], d["n"], (0, 1, 1)); (u0, u1), (a0, a1) = d["box"]; e[part] = dict(box=[u0, a0, u1, a1]); vol.append((n + part, v)); hgt.append((n + part, d["z"][None])); print(n, part, v.shape, "mean", round(float(v.mean()), 4), "heights", d["z"].shape)
             if part == "wide": m = coarse(v); vol.append((n + "mean", m)); assert v.shape[1] % 2 == 0 and v.shape[2] % 4 == 0; e["mean"] = dict(box=[u0, a0, u1, a1])
         gnd.append((n, quiet(data["ground"]["v"], data["ground"]["n"], (0, 1, 2))))
-    order = {"fine": 0, "wide": 1, "mean": 2}; vol.sort(key=lambda t: order[t[0][-4:]]); V, at = shelves(vol, 1002, 1); G, ag = shelves(gnd, int(round((SUNS[0]["u"][1] - SUNS[0]["u"][0]) / GROUND[0])) + 64, 32); H, ah = shelves(hgt, 402, 1)
+    order = {"fine": 0, "wide": 1, "mean": 2}; vol.sort(key=lambda t: order[t[0][-4:]]); V, at = shelves(vol, max(1002, max(v.shape[2] for _, v in vol) + 2), 1); G, ag = shelves(gnd, max(g.shape[2] for _, g in gnd) + 64, 32); H, ah = shelves(hgt, 402, 1)
     for e in suns:
         for p in ("fine", "wide", "mean"): e[p]["vol"] = at[e["name"] + p]; e[p]["height"] = ah[e["name"] + ("fine" if p == "fine" else "wide")]
         e["fine"]["ground"] = ag[e["name"]]

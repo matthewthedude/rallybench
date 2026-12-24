@@ -35,16 +35,19 @@ fn sun_land(q: vec2f, hgt: vec4f) -> f32 { return textureSampleLevel(sunHeight, 
 fn sun_fine(ua: vec2f) -> vec2f { return (ua - S.fine.box.xy) * S.fine.box.zw; }
 fn sun_inside(q: vec2f) -> f32 { let e = min(q, 1 - q) * S.edge.xy; return sat(min(e.x, e.y) - .15); }
 fn sun_wide(ua: vec2f) -> vec2f { return clamp((ua - S.wide.box.xy) * S.wide.box.zw, S.edge.zw, 1 - S.edge.zw); }
+/** The topmost layer and the border of the volume go on for ever. In the forest nobody sees that far; before an open hill they stand in the haze like curtains. 1 = up here the air is in the sun. */
+fn sun_free(ua: vec2f, height: f32) -> f32 { if (STAGE == 0) { return 0; } let q = abs((ua - S.wide.box.xy) * S.wide.box.zw - .5); return max(smoothstep(21.0, 30.0, height), smoothstep(.470, .498, max(q.x, q.y))); }
 /** Share of the disc that the trees leave free at a place in the world. */
 fn sun_baked(p: vec3f) -> f32 {
   if (S.right.z <= 0) { return 1; }
   let ua = sun_ua(world_fold(p)); let q = sun_fine(ua); let t = sun_inside(q); var v = 0.0;
   if (t > 0) { v = sun_read(q, S.fine.vol, p.z - sun_land(q, S.fine.hgt)) * t; }
   if (t < 1) { let w = sun_wide(ua); v += sun_read(w, S.wide.vol, p.z - sun_land(w, S.wide.hgt)) * (1 - t); }
+  if (STAGE > 0) { v = mix(v, 1, sun_free(ua, p.z - sun_land(sun_wide(ua), S.wide.hgt))); }
   return v;
 }
 /** The same without detail: mean over about 16 m. */
-fn sun_baked_mean(p: vec3f) -> f32 { if (S.right.z <= 0) { return 1; } let w = sun_wide(sun_ua(world_fold(p))); return sun_read(clamp(w, vec2f(.008), vec2f(.992)), S.mean, p.z - sun_land(w, S.wide.hgt)); }
+fn sun_baked_mean(p: vec3f) -> f32 { if (S.right.z <= 0) { return 1; } let ua = sun_ua(world_fold(p)); let w = sun_wide(ua); let h = p.z - sun_land(w, S.wide.hgt); return mix(sun_read(clamp(w, vec2f(.008), vec2f(.992)), S.mean, h), 1, sun_free(ua, h)); }
 
 // ---------------------------------------------------------------- shadow of the car on the world
 fn sun_car_place(p: vec3f) -> vec3f { let q = (S.car * vec4f(p, 1)).xyz; return vec3f(q.x * .5 + .5, .5 - q.y * .5, q.z); }
@@ -78,6 +81,8 @@ fn sun_visible_vertex(rel: vec3f) -> f32 {
   if (F.sun <= 0) { return 0; }
   let p = rel + V.cam; return sun_baked(p) * sun_car_vertex(p);
 }
+/** Set by moorland.wgsl on a crag: its share of the sun, and how much that counts instead of the baked one. */
+var<private> sunCrag = vec2f(0);
 /** Road, land and the water on them. */
 fn sun_visible_ground(rel: vec3f, n: vec3f, pix: vec2f) -> f32 {
   if (F.sun <= 0) { return 0; }
@@ -90,7 +95,7 @@ fn sun_visible_ground(rel: vec3f, n: vec3f, pix: vec2f) -> f32 {
       v += textureSampleGrad(sunGround, linearRepeat, S.grd.xy + q * S.grd.zw, sun_ua(ex - dir * (ex.z / dz)) * k, sun_ua(ey - dir * (ey.z / dz)) * k).r * t;
     }
   }
-  if (v <= 0) { return 0; } return v * sun_car(p + n * .01, pix);
+  if (STAGE > 0) { v = mix(v, sunCrag.x, sunCrag.y); } if (v <= 0) { return 0; } return v * sun_car(p + n * .01, pix);
 }
 
 // ---------------------------------------------------------------- haze

@@ -1,6 +1,6 @@
 # Putting the game on the web
 
-The game is a folder of files: `npm run build` makes `dist/` (about 220 MB in 150 files, none larger than 17 MB). Any web server with HTTPS can deliver it, also from a sub-folder.
+The game is a folder of files: `npm run build` makes `dist/` (about 300 MB in 200 files, none larger than 17 MB; 66 MB of them belong to the second stage and are only loaded when somebody chooses it). Any web server with HTTPS can deliver it, also from a sub-folder.
 Two things need more. The world board of times: one small function and a database (`functions/`, `schema.sql`); without them the game runs as before and the board says that it is not available. The [race for two](race.md): a server that keeps lines open, `tools/serve.ts` below; without it the menu does not offer the race.
 
 ## What a rush costs (December 2026)

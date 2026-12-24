@@ -24,6 +24,7 @@ import { loadContact } from '../ui/contact';
 import type { RaceDesk } from '../ui/race';
 import { VoiceWatch } from '../ui/voice';
 import { setMicrophones } from '../ui/voice_rows';
+import { RACES, STAGE, STAGES } from '../stages';
 import { Track, WideTrack } from '../world/track';
 import { WIDE } from '../world/wide';
 import { Files } from './files';
@@ -60,7 +61,7 @@ export class App {
     this.settings = p.ui && !p.test ? loadSettings() : { ...DEFAULT_SETTINGS }; if (p.quality) this.settings.quality = p.quality; if (p.grain !== null) this.settings.grain = p.grain;
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;outline:none';
     if (p.ui) this.ui = new UI(document.body, this.settings, { start: () => this.go(() => this.game?.start()), restart: () => this.go(() => this.game?.restart()), resume: () => this.go(() => this.game?.resume()), menu: () => this.game?.toMenu(), replay: () => this.game?.replay(), settings: s => this.use(s), fullscreen: () => this.fullscreen(), friend: c => { const code = newCode(); void this.voice.takes(code).then(() => { location.href = '?race=' + code + (c === 'auto' ? '' : '&contact=' + c); }); } }, { test: p.test || undefined, race: p.race !== null && !p.test ? this.desk() : null, seek: this.seek, voice: p.test ? null : this.voice }); if (this.ui && !p.test) this.talk(this.ui);
-    if (p.ui && !p.test) this.search(); Online.where = () => { const G = this.game; return G && (G.phase === 'drive' || G.phase === 'countdown') ? (G.car.s - START) / (FINISH - START) : null; };
+    if (p.ui && !p.test) this.search(); Online.where = () => { const G = this.game; return RACES && G && (G.phase === 'drive' || G.phase === 'countdown') ? (G.car.s - START) / (FINISH - START) : null; };
   }
 
   // ---------------------------------------------------------------- start
@@ -76,7 +77,7 @@ export class App {
 
   private async load() {
     const p = this.p; const loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => this.files.note, () => this.files.online); this.times = loading.times; if (!navigator.gpu) throw new Unsupported('This browser has no WebGPU.'); const gpu = this.gpu = await initGpu(r => this.lost(r)), loader = this.files; loader.onProgress = loading.arrived; await loader.init();
-    const track = this.track = await loading.run('Stage', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return (WIDE ? WideTrack : Track).from(a, b); }); if (this.ui) this.ui.board = () => fingerprint(track);
+    const track = this.track = await loading.run('Stage', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), STAGE === STAGES[0] ? loader.pack('stage/run.pack') : null]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return (WIDE ? WideTrack : Track).from(a, b ?? undefined); }); if (this.ui) this.ui.board = () => fingerprint(track);
     const S = this.scene = new Scene(gpu, this.canvas, track, p, { w: p.w, h: p.h }); if (p.car) S.R.car.car.folder = p.car; this.stats = new Stats(S.R, this.pace); this.hooks();
     await Promise.all([S.load(loader, loading, p.no), p.audio ? loading.tryRun('Sound', 1, () => this.sound.load(loader, WIDE)) : null]);
     if (p.film !== null) { this.film = new FilmMoment(track, p.shot); await this.settleSize(); return; }

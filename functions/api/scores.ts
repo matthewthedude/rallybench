@@ -67,12 +67,15 @@ async function allowed(request: Request, env: Env, now: number): Promise<boolean
   const r = await env.DB.prepare('INSERT INTO brake (who, n, hour) VALUES (?1, 1, ?2) ON CONFLICT (who) DO UPDATE SET n = n + 1 RETURNING n').bind(who, hour).first<{ n: number }>(); return (r?.n ?? 0) <= BRAKE;
 }
 
-/** Drives the run again with the physics of this version; the time that comes out counts. null = it does not reach the finish. A run of another version cannot be checked, it stands in a table of its own. */
-let stage: Promise<any> | null = null;
+/** Drives the run again with the physics of this version; the time that comes out counts. null = it does not reach the finish. Every stage has a board of its own, so the record fits only one of them. A run of another version cannot be checked, it stands in a table of its own. */
+const tracks = new Map<string, Promise<any>>();
 async function drive_(run: Post, request: Request, env: Env): Promise<Post | null> {
-  const [{ checkRun }, { Track }, { parsePack }] = await Promise.all([import('../../src/game/check.ts'), import('../../src/world/track.ts'), import('../../src/core/pack.ts')]);
-  const pack = async (f: string) => parsePack(new Uint8Array(await (await env.ASSETS!.fetch(new URL('/assets/stage/' + f, request.url))).arrayBuffer()), f); stage ??= Promise.all([pack('track.pack'), pack('run.pack')]).then(([a, b]) => Track.from(a, b)); stage.catch(() => { stage = null; });
-  const c = checkRun(await stage, run.record); if (!c.ok) return c.why === 'other physics' ? run : null; const q = c.result, again: Post = { ...run, time: cut(q.time), splits: q.splits.map(cut), pen: Math.round(q.penalties), top: Math.round(q.topSpeed * 100) / 100 }; return checkTimes(again) ? null : again;
+  const [{ checkRun }, { Track }, { parsePack }, { STAGES }] = await Promise.all([import('../../src/game/check.ts'), import('../../src/world/track.ts'), import('../../src/core/pack.ts'), import('../../src/stages/index.ts')]);
+  const pack = async (f: string) => parsePack(new Uint8Array(await (await env.ASSETS!.fetch(new URL('/assets/' + f, request.url))).arrayBuffer()), f);
+  for (const s of STAGES) {
+    let t = tracks.get(s.id); if (!t) { tracks.set(s.id, t = Promise.all([pack(s.folder + '/track.pack'), s === STAGES[0] ? pack(s.folder + '/run.pack') : undefined]).then(([a, b]) => Track.from(a, b, s.finish))); t.catch(() => { tracks.delete(s.id); }); }
+    const c = checkRun(await t, run.record); if (!c.ok) { if (c.why === 'other physics') continue; return null; } const q = c.result, again: Post = { ...run, time: cut(q.time), splits: q.splits.map(cut), pen: Math.round(q.penalties), top: Math.round(q.topSpeed * 100) / 100 }; return checkTimes(again) ? null : again;
+  } return run;
 }
 
 // ------------------------------------------------------------------ away with it

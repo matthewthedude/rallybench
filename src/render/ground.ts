@@ -1,4 +1,4 @@
-/** Road, land beside it and the water in the ditches. Data: pipeline/road (docs/road.md), materials: wgsl/road_common, road, land, water. */
+/** Road, land beside it and the water in the ditches. Data: pipeline/road (docs/road.md), materials: wgsl/road_common, setts, road, land, water. */
 import type { Loader } from '../core/loader';
 import { bufferOf, shader } from '../core/gpu';
 import { depthState, entry, layoutOf } from './layouts';
@@ -12,12 +12,20 @@ import { trackTexture, tracksCode } from './outside_tracks';
 import rings from '../rain/rings.wgsl?raw';
 import trackCode from './wgsl/outside_tracks.wgsl?raw';
 import common from './wgsl/road_common.wgsl?raw';
+import settsCode from './wgsl/setts.wgsl?raw';
 import roadCode from './wgsl/road.wgsl?raw';
 import landCode from './wgsl/land.wgsl?raw';
 import waterCode from './wgsl/water.wgsl?raw';
+import moorCode from './wgsl/moor.wgsl?raw';
+import moorlandCode from './wgsl/moorland.wgsl?raw';
+import { STAGE } from '../stages';
+import { moorMaps } from './hills';
 
 /** Text of the shader module of the ground, without SHARED_GROUND in front of it. */
-export const GROUND_CODE = [rings, tracksCode(trackCode), WIDE_CODE, common, roadCode, landCode, waterCode].join('\n');
+export const GROUND_CODE = [rings, tracksCode(trackCode), WIDE_CODE, common, settsCode, roadCode, landCode, waterCode].join('\n');
+
+/** Stages with hills around them: the land beside the road has the colours of the hills (moorland.wgsl). */
+const MOOR = STAGE.extra.includes('hills');
 
 interface TexInfo { file: string; size: [number, number]; layers: number; srgb: boolean; compress?: boolean }
 interface RoadMeta { rows: number; cols: number; lods: { first: number; count: number; until: number }[] }
@@ -59,8 +67,8 @@ export class Ground implements WorldPart {
 
   /** test: values for `override` numbers of the shaders, another text instead of GROUND_CODE, more shader text, ending of the fragment functions of the main view (test/road.ts) */
   constructor(private R: Renderer, private test: { constants?: Record<string, number>; text?: string; code?: string; entry?: string } = {}) {
-    const { tex, smp, sto } = entry, F = 2; this.layout = layoutOf(R.gpu, 'ground', [{ ...smp(0), visibility: F }, { ...smp(1), visibility: F }, tex(2, 'float', '2d', F), tex(3, 'float', '2d', F), tex(4, 'float', '2d', F), tex(5, 'float', '2d-array', F), tex(6, 'float', '2d-array', F), tex(7, 'float', '2d-array', F), sto(8), sto(9), tex(10, 'float', '2d', F)]);
-    this.module = shader(R.gpu.device, SHARED_GROUND + '\n' + (test.text ?? GROUND_CODE) + (test.code ?? ''), 'ground');
+    const { tex, smp, sto } = entry, F = 2; this.layout = layoutOf(R.gpu, 'ground', [{ ...smp(0), visibility: F }, { ...smp(1), visibility: F }, tex(2, 'float', '2d', F), tex(3, 'float', '2d', F), tex(4, 'float', '2d', F), tex(5, 'float', '2d-array', F), tex(6, 'float', '2d-array', F), tex(7, 'float', '2d-array', F), sto(8), sto(9), tex(10, 'float', '2d', F), ...(MOOR ? [tex(11, 'float', '2d-array', F)] : [])]);
+    this.module = shader(R.gpu.device, SHARED_GROUND + '\n' + (test.text ?? GROUND_CODE) + (MOOR ? '\n' + moorCode + '\n' + moorlandCode : '') + (test.code ?? ''), 'ground');
   }
 
   async load(loader: Loader) {
@@ -82,15 +90,15 @@ export class Ground implements WorldPart {
     const load = async (k: string) => { const t = tex[k]; return this.R.textures.image(await loader.bytes('stage/' + t.file), { kind: t.srgb ? 'color' : 'data', layers: t.layers, compress: t.compress ?? t.srgb, label: k }); };
     const [ac, an, ck, tc, tn, no] = await Promise.all(['road_agg_c', 'road_agg_n', 'road_crack', 'tile_c', 'tile_n', 'noise'].map(load)), layers = (t: GPUTexture) => t.createView({ dimension: '2d-array' });
     const sampler = (maxAnisotropy: number) => d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), list: GPUBindingResource[] = [sampler(16), sampler(4), ac.createView(), an.createView(), ck.createView(), layers(tc), layers(tn), layers(no), { buffer: bufferOf(d, rc, U.STORAGE, 'road chunks') }, { buffer: bufferOf(d, lc, U.STORAGE, 'land chunks') }];
-    this.group = d.createBindGroup({ layout: this.layout, label: 'ground', entries: [...list, trackTexture(this.R.gpu).createView()].map((resource, binding) => ({ binding, resource })) });
+    this.group = d.createBindGroup({ layout: this.layout, label: 'ground', entries: [...list, trackTexture(this.R.gpu).createView(), ...(MOOR ? [layers(await moorMaps(this.R, loader))] : [])].map((resource, binding) => ({ binding, resource })) });
     // the big shaders are compiled now and not in the first frame; when that fails the world stays without ground instead of without picture
     const v = this.R.main; try { await Promise.all((['road', 'land', 'water'] as Kind[]).map(async k => this.pipes.set(`${k} ${v.format} ${v.frontFace} ${v.target}`, await d.createRenderPipelineAsync(this.descriptor(k, v))))); this.ready = true; } catch (e) { console.error('ground:', String(e)); }
   }
 
   /** flip = pipeline of the mirrored copies, whose triangles turn the other way round; the main view draws both sides, there one pipeline does for all. */
   private descriptor(kind: Kind, v: WorldView, flip = false): GPURenderPipelineDescriptor {
-    const d = this.R.gpu.device, module = this.module, main = v.target === 'main', frontFace = flip ? (v.frontFace === 'cw' ? 'ccw' : 'cw') : v.frontFace;
-    return { label: `${kind} ${v.name}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.R.frameLayout, this.R.aroundLayout, this.layout] }), vertex: { module, entryPoint: kind + '_vs', buffers: [BUFFERS[kind]] }, primitive: { topology: 'triangle-list', cullMode: main || kind === 'water' || (kind === 'land' && v.target === 'mirror') ? 'none' : 'back', frontFace }, depthStencil: depthState(), ...(v.format ? { fragment: { module, entryPoint: kind + (main ? this.test.entry ?? '_fs' : '_far'), targets: [{ format: v.format }], constants: main ? this.test.constants ?? {} : {} } } : {}) };
+    const d = this.R.gpu.device, module = this.module, main = v.target === 'main', name = MOOR && kind === 'land' ? 'moorland' : kind, frontFace = flip ? (v.frontFace === 'cw' ? 'ccw' : 'cw') : v.frontFace;
+    return { label: `${kind} ${v.name}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.R.frameLayout, this.R.aroundLayout, this.layout] }), vertex: { module, entryPoint: name + '_vs', buffers: [BUFFERS[kind]] }, primitive: { topology: 'triangle-list', cullMode: main || kind === 'water' || (kind === 'land' && v.target === 'mirror') ? 'none' : 'back', frontFace }, depthStencil: depthState(), ...(v.format ? { fragment: { module, entryPoint: name + (main ? this.test.entry ?? '_fs' : '_far'), targets: [{ format: v.format }], constants: main ? this.test.constants ?? {} : {} } } : {}) };
   }
   private pipe(kind: Kind, v: WorldView, flip: boolean): GPURenderPipeline {
     flip &&= v.target !== 'main'; const key = `${kind} ${v.format} ${v.frontFace} ${v.target}${flip ? ' flip' : ''}`; let p = this.pipes.get(key); if (!p) this.pipes.set(key, p = this.R.gpu.device.createRenderPipeline(this.descriptor(kind, v, flip))); return p;

@@ -143,17 +143,21 @@ fn mist_level(z: f32) -> f32 { return exp(min((5.0 - z) / 2.6, .9)); }
 /** Optical depth of the ground mist of the evening on the last l metres before the point p; dir = direction of the ray away from the viewer (ext_b_air.mist). */
 fn ground_mist(p: vec3f, dir: vec3f, l: f32) -> f32 {
   let dz = -dir.z * l; let a = mist_level(p.z); var mean = a; if (abs(dz) >= .05) { mean = max((a - mist_level(p.z + dz)) * 2.6 / dz, 0.0); }
-  let r = dir.xy * min(l, 6.24 / max(abs(dir.z), 1e-3)); return mean * l * .00325 * (mist_bank(p.xy - r * .06) + mist_bank(p.xy - r * .30) + mist_bank(p.xy - r * .56) + mist_bank(p.xy - r * .84));
+  let r = dir.xy * min(l, 6.24 / max(abs(dir.z), 1e-3));
+  if (STAGE > 0 && dir.z > 0) { let q = p.xy - dir.xy * l; let up = smoothstep(.01, .06, dir.z); return mean * l * .00325 * (1.0 - .6 * up) * mix(mist_bank(q + r * .06) + mist_bank(q + r * .30) + mist_bank(q + r * .56) + mist_bank(q + r * .84), 1.8, .8 * up); }          // looking up at a hill the mist lies at the near end of the way; four places are too few there, single banks would stand before the hill like curtains
+  return mean * l * .00325 * (mist_bank(p.xy - r * .06) + mist_bank(p.xy - r * .30) + mist_bank(p.xy - r * .56) + mist_bank(p.xy - r * .84));
 }
 
 /** Fog between an eye and a point: share of the light that it swallows, the light that it gives (sky and sun apart, so that the sun part can be shadowed). */
 struct Fog { amount: f32, sky: vec3f, sun: vec3f }
 
-/** The film's fog: thin everywhere (.0006 per metre) and denser near z = 0 (.0009 e^(-z / 5)), Simpson's rule over eye, middle and point. In the evening it is darker, golden towards the sun, and mist lies on the meadows. eye and p in world coordinates. */
-fn fog_between(eye: vec3f, p: vec3f) -> Fog {
-  let w = evening(); let v = p - eye; let len = max(length(v), 1e-4); let dir = v / len; let l = min(len, 900.0); let a = p - dir * l;
+/** The film's fog: thin everywhere (.0006 per metre) and denser near z = 0 (.0009 e^(-z / 5)), Simpson's rule over eye, middle and point. In the evening it is darker, golden towards the sun, and mist lies on the meadows. Both places in world coordinates. */
+fn fog_between(eye: vec3f, there: vec3f) -> Fog {
+  let w = evening(); let v = there - eye; let len = max(length(v), 1e-4); let dir = v / len; let l = min(len, 900.0); let p = select(there, eye + dir * l, STAGE > 0); let a = p - dir * l;                                        // the far hills of the other stages have the air behind the first 900 m in their own colours (far_air)
   let e0 = exp(p.z * -.2); let e1 = exp(a.z * -.2); var depth = (.0006 + .0009 * (e0 + e1 + 4.0 * sqrt(e0 * e1)) / 6.0) * l; if (w > 0.0) { depth += ground_mist(p, dir, l) * (w * (1.0 - A.s.w)); }
-  let o = max(openness(p.xy) * .45 + openness((p.xy + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog); f.sky = mix(vec3f(.62, .665, .70), vec3f(.2728, .2376, .2068), w) * ((o * sqrt(sqrt(o)) * .93 + .035) * F.sky);
+  if (STAGE > 0) { depth *= 1.0 - w * smoothstep(.01, .09, dir.z) * max(.55 * smoothstep(900.0, 2200.0, len), .72 * smoothstep(120.0, 500.0, len) * (1.0 - smoothstep(.70, .97, dot(dir, F.sunDir)))); }                                      // a mountain stands above the haze of the shore, and away from the sun the air is clear
+  var g = p.xy; if (STAGE > 0) { g = a.xy + dir.xy * mix(l, min(l, 160.0), w); }                                      // the mist over open water does not get dark because a wood stands far behind it
+  let o = max(openness(g) * .45 + openness((g + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog); f.sky = mix(vec3f(.62, .665, .70), vec3f(.2728, .2376, .2068), w) * ((o * sqrt(sqrt(o)) * .93 + .035) * F.sky);
   let c = max(dot(dir, F.sunDir), 0.0); let c2 = c * c; let c4 = c2 * c2; let c8 = c4 * c4; f.sun = (sun_tint() * haze() + vec3f(.45, .279, .135) * w) * (pow(o, .8) * (c8 * c8 * c8 * c2 * 2.6 + c4 * c * .55 + .06)); return f;
 }
 

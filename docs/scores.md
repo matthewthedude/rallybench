@@ -44,7 +44,7 @@ With `CHECK` = "1" it also drives every run again and takes the time that comes 
 
 ## What a cheater can still do
 
-* **Without `CHECK`** somebody who reads this code can send a wrong time with a record that has the right length. It stands in the table until the owner checks: `node tools/check_runs.mjs https://ADDRESS/` drives the first 100 again in half a minute and writes SQL that throws the wrong ones out and marks the others as "Checked". Below place 100 no records are kept, wrong times there cannot be found; they only move the places a little.
+* **Without `CHECK`** somebody who reads this code can send a wrong time with a record that has the right length. It stands in the table until the owner checks: `node tools/check_runs.mjs https://ADDRESS/` drives the first 100 again in half a minute and writes SQL that throws the wrong ones out and marks the others as "Checked"; every stage has a board of its own, `stage=bealach` takes that of the second one. Below place 100 no records are kept, wrong times there cannot be found; they only move the places a little.
 * **With and without it** a program can drive. The game brings a computer driver along, the code is open, and the same keys always give the same run, so somebody can try until every corner is perfect. The record proves that the car can do it, not that a hand has done it.
 * Take a nickname that somebody else has, change it all the time, or fill the lower places from many addresses. A line itself can only be changed by the browser that made it.
 

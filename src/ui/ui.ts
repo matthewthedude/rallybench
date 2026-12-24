@@ -9,6 +9,7 @@
  */
 import './typeface.css';
 import './ui.css';
+import { chooseStage, RACES, STAGE, STAGES } from '../stages';
 import type { HudState, Phase, Settings } from '../types';
 import { isHandheld } from './device';
 import { Flag, Txt, h } from './dom';
@@ -126,7 +127,7 @@ export class UI {
   private change(s: Settings) { saveSettings(s, this.s); this.s = s; this.apply(); this.on.settings({ ...s }); }
 
   /** The server can bring two players together: the menu gets another entry. */
-  friends() { if (this.rooms || !this.on.friend) return; this.rooms = true; const p = this.pages; if (this.phase !== 'menu' || !p.length || !this.last || this.race) return; const at = p[0].el.querySelector('.item.sel span')?.textContent, now = this.menuPage(this.last, at); p[0].el.replaceWith(now.el); if (p.length > 1) now.el.classList.add('under'); p[0] = now; if (p.length < 2) now.open(); }
+  friends() { if (this.rooms || !this.on.friend || !RACES) return; this.rooms = true; const p = this.pages; if (this.phase !== 'menu' || !p.length || !this.last || this.race) return; const at = p[0].el.querySelector('.item.sel span')?.textContent, now = this.menuPage(this.last, at); p[0].el.replaceWith(now.el); if (p.length > 1) now.el.classList.add('under'); p[0] = now; if (p.length < 2) now.open(); }
   /** 76 online, 1 looking for a race */
   private crowd() { const e = h('p', 'online'), t = new Txt(); e.append(t.node); return { el: e, live: () => { const c = this.count, v = this.seek?.view; t.set(v && seeks(v) && v.online ? crowd(v) : !c.online ? '' : `${c.online.toLocaleString('en')} online${c.looking ? `, ${c.looking.toLocaleString('en')} looking for a race` : ''}`); } }; }
   /** The entry for an online race: how many are looking, or how long the own search takes already. */
@@ -137,9 +138,14 @@ export class UI {
     const people = this.crowd(), list: List = new List([
       { label: 'Start stage', note: this.way, run: () => { if (this.test || this.driver.entered) this.on.start(); else this.open(this.entryPage(true)); } }, ...(this.rooms ? [this.toRace] : []),
       { label: 'Best times', note: s.best ? clock(s.best, 2, true) : '', run: () => this.open(this.timesPage()) }, { label: 'Driver', note: ' ', run: () => this.open(this.entryPage(!this.test && !this.driver.entered)) },
-      { label: 'Settings', run: () => this.open(this.settingsPage()) }, { label: 'Controls', run: () => this.open(this.controls()) }]), credits = h('button', 'tocredits', 'Credits'), k = list.items.findIndex(q => q.label === at); if (k > 0) list.select(k, false); credits.type = 'button'; credits.addEventListener('mousedown', e => e.preventDefault()); credits.addEventListener('click', () => this.open(this.plain('credits plate', creditsPage())));
-    const page = this.side('menu', h('header', '', h('h1', '', 'Trollvei 84'), h('p', '', 'Special stage 7, wet tarmac'), h('p', 'touch', 'Driving needs a keyboard or a gamepad.'), people.el), list, () => {}, [this.gpu ? slowGpuNote(this.gpu) : null], [credits, this.made, ...this.full()]), open = page.open; page.el.querySelector('.hints')!.append(credits);
+      { label: 'Stage', note: STAGE.name, run: () => this.open(this.stagePage()) }, { label: 'Settings', run: () => this.open(this.settingsPage()) }, { label: 'Controls', run: () => this.open(this.controls()) }]), credits = h('button', 'tocredits', 'Credits'), k = list.items.findIndex(q => q.label === at); if (k > 0) list.select(k, false); credits.type = 'button'; credits.addEventListener('mousedown', e => e.preventDefault()); credits.addEventListener('click', () => this.open(this.plain('credits plate', creditsPage())));
+    const page = this.side('menu', h('header', '', h('h1', '', 'Trollvei 84'), h('p', '', STAGE.line), h('p', 'touch', 'Driving needs a keyboard or a gamepad.'), people.el), list, () => {}, [this.gpu ? slowGpuNote(this.gpu) : null], [credits, this.made, ...this.full()]), open = page.open; page.el.querySelector('.hints')!.append(credits);
     page.open = () => { list.note(list.items.findIndex(q => q.label === 'Driver'), this.driver.entered ? this.driver.name : ''); open(); }; page.live = () => { people.live(); if (this.rooms) list.note(1, this.racers); }; page.live(s); return page;
+  }
+  /** Another stage loads the page again: its land, its light and its weather are other files. */
+  private stagePage(): Page {
+    const list = new List(STAGES.map(q => ({ label: q.name, note: 'SS' + q.number, run: () => { if (q === STAGE) this.close(); else chooseStage(q.id); } }))); list.select(STAGES.indexOf(STAGE), false);
+    const page = this.side('stages', h('header', '', h('h1', '', 'Stage'), h('p', '', STAGE.line)), list, () => this.close(), [], [this.made, ...this.full()]); page.el.querySelector('.hints')!.append(this.backHint()); return page;
   }
   // ---- somebody to race against: who shall it be, the search, the question when somebody was found in the middle of something else
   private onlinePage(): Page {
@@ -212,7 +218,7 @@ export class UI {
   /** first = in front of the first start, else somebody only changes the name */
   private entryPage(first: boolean, then?: () => void, text?: string): Page {
     if (first) this.guard = performance.now() + 500;                                                    // a second, impatient Enter must not open the page of the author
-    return new EntryForm(this.driver, first, [['Car', 'VARG R4'], ['Stage', this.way || 'SS7'], ['Road', 'Wet tarmac']], { text: text ?? (this.race ? 'Ready' : undefined), save: name => { this.driver = { ...this.driver, name, entered: true }; if (!this.test) saveDriver(this.driver); this.race?.called(name); }, go: () => { if (then) { this.close(); then(); return; } if (first && !this.race) { this.on.start(); return; } this.close(); if (first) this.race!.ready(true); }, back: () => this.close() }, this.el.dataset.input !== 'touch', this.scores.any ? () => this.scores.remove(this.driver.id) : undefined);
+    return new EntryForm(this.driver, first, [['Car', 'VARG R4'], ['Stage', this.way || 'SS' + STAGE.number], ['Road', STAGE.road]], { text: text ?? (this.race ? 'Ready' : undefined), save: name => { this.driver = { ...this.driver, name, entered: true }; if (!this.test) saveDriver(this.driver); this.race?.called(name); }, go: () => { if (then) { this.close(); then(); return; } if (first && !this.race) { this.on.start(); return; } this.close(); if (first) this.race!.ready(true); }, back: () => this.close() }, this.el.dataset.input !== 'touch', this.scores.any ? () => this.scores.remove(this.driver.id) : undefined);
   }
   private pausePage(s: HudState): Page {
     const people = this.crowd(), items = (): Item[] => { const v = this.seek?.view, on = !!v && seeks(v); return [{ label: 'Continue', run: () => this.on.resume() }, { label: 'Restart stage', run: () => this.on.restart() }, ...(on ? [{ label: 'Stop looking', note: waited(v.time), run: () => this.seek!.stop() }] : []), { label: 'Settings', run: () => this.open(this.settingsPage()) }, { label: 'Controls', run: () => this.open(this.controls()) }, { label: 'Leave stage', run: () => this.on.menu() }]; }, list = new List(items());
