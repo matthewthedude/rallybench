@@ -16,7 +16,7 @@ export interface Broken { car: ArrayLike<number>; state: CarState; damage: { sta
 export const STRANDS = 128, ROWS = 96, PARCELS = STRANDS * ROWS, LIFE = 3, RATE = (ROWS - 1) / LIFE, PAST = 68, EVERY = .05, CELLS = [32, 48, 32] as const, NOZZLE = 12, SETS = 3, PARCEL = 48, BLOB = 64;
 const HEAD = 36, POSE = 12; /** numbers of a block */ export const BLOCK = HEAD + PAST * POSE;
 /** Square metres that the steam of one second would cover, for the strongest leak; one more than a step of the physics later is what the tape calls t. */
-const COVER = 3.6, LATE = 1 / 480;
+const COVER = 5.8, LATE = 1 / 480;
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** Attitude of a car as a quaternion. */
@@ -50,15 +50,15 @@ export class Steam {
   readonly f = new Float32Array(BLOCK); count = 0; /** the upper side of the car on the grid TOP: height, how it rises to the right and to the front, free; `shape` counts its changes */ readonly top = new Float32Array(TOP.nx * TOP.ny * 4); shape = 0; readonly rect = [0, 0, 1, 1];
   private u = new Uint32Array(this.f.buffer); private then = newCarState(); private B = mat4.create(); private q = [0, 0, 0, 1]; private now = 0; private from = 0; private end = 0; private hx = 0; private hy = 0; private known: DamageState | null = null; private version = -1; private epochs: Epoch[] = []; /** the nozzles for the graphics card, three sets; `sets` counts their changes */ readonly nozzles = new Float32Array(SETS * STRANDS * NOZZLE); sets = 0; private used: Epoch[] = [];
 
-  /** The steam of this picture. wind = m/s in the world, camera = camera to world, seat: seen by the driver, fine = share of the parcels that is worth it, 0 … 1; each of them then stands for more steam. */
+  /** The steam of this picture. wind = its mean, m/s in the world, and the same in all pictures; camera = camera to world, seat: seen by the driver, fine = share of the parcels that is worth it, 0 … 1; each of them then stands for more steam. */
   set(c: Broken, wind: ArrayLike<number>, camera: ArrayLike<number>, tanX: number, tanY: number, seat: boolean, fine = 1): number {
     this.count = 0; const D = c.damage, S = D.state, { f, u, q } = this, P = c.past, M = c.car, s = c.state; if (!(D.t - S.steam > .01) || !(fine > 0)) return 0;
     // the picture lies between two steps of the physics: its own moment follows from the time that the states carry
     let now = D.t; if (P && P.seconds > 0) { const at = Math.min(now, P.seconds); P.at(at, this.then); const own = at + s.t - this.then.t + LATE; if (Math.abs(own - now) < 4 * LATE) now = own; }
     this.now = now; this.from = -Infinity; this.end = P && P.seconds > 0 ? P.seconds : -Infinity; if (P) for (const k of P.jumps) { const at = P.timeOf(k) + 1e-6; if (at <= now && at > this.from) this.from = at; }
     const lean = S.lean?.(D.t), cy = Math.cos(s.yaw), sy = Math.sin(s.yaw); this.hx = M[12] - (lean ? lean[0] * cy + lean[1] * sy : 0); this.hy = M[13] - (lean ? lean[1] * cy - lean[0] * sy : 0); const born = now - Math.max(S.steam, this.from); if (!(born > .004)) return 0;
-    // only every so-many-th row, a power of two: the pieces of the veil get longer then
-    let skip = 1; while (fine < .75 / skip && skip < 8) skip *= 2; const first = Math.max(0, Math.ceil((now - Math.min(LIFE, born)) * RATE / skip) * skip), rows = Math.min(ROWS, Math.floor((now * RATE - first) / skip) + 1), count = rows * STRANDS; if (!(count > 0)) return 0;
+    // only every so-many-th row, a power of two: the pieces of the veil get longer then. On the way to the next power every second row fades out, the others take over its steam
+    let skip = 1; while (fine <= .5 / skip && skip < 8) skip *= 2; const between = clamp(2 - 2 * fine * skip, 0, 1); const first = Math.max(0, Math.ceil((now - Math.min(LIFE, born)) * RATE / skip) * skip), rows = Math.min(ROWS, Math.floor((now * RATE - first) / skip) + 1), count = rows * STRANDS; if (!(count > 0)) return 0;
 
     // where the car was: now, at the last full twentieth of a second, and so on into the past
     const last = Math.floor(now / EVERY) * EVERY, late = Math.max(now - last, 1e-4), need = Math.min(PAST, 3 + Math.ceil(Math.min(LIFE, born) / EVERY)); let qx = 0, qy = 0, qz = 0, qw = 1;
@@ -72,7 +72,7 @@ export class Steam {
     const three = [E[Math.max(0, e - 2)], E[Math.max(0, e - 1)], E[e]]; if (three.some((x, k) => x !== this.used[k])) { this.used = three; three.forEach((x, k) => this.nozzles.set(x.nozzles, k * STRANDS * NOZZLE)); this.sets++; }
 
     const v = Math.hypot(s.vx, s.vy), wide = 4.2, long = Math.min(4.8 + v * .35, 12), high = 4.4;
-    f[0] = M[12]; f[1] = M[13]; f[2] = M[14]; f[3] = now * RATE - first; f[4] = wind[0]; f[5] = wind[1]; f[6] = wind[2]; f[7] = RATE; u[8] = first; u[9] = count; u[10] = skip; f[11] = skip / RATE; f[12] = EVERY; f[13] = late; f[14] = born; f[15] = now; f[16] = S.leak; f[17] = COVER / RATE * skip; f[18] = seat ? 1 : 0; f[19] = 0; f[20] = sy; f[21] = cy; f[22] = f[23] = 0;
+    f[0] = M[12]; f[1] = M[13]; f[2] = M[14]; f[3] = now * RATE - first; f[4] = wind[0]; f[5] = wind[1]; f[6] = wind[2]; f[7] = RATE; u[8] = first; u[9] = count; u[10] = skip; f[11] = skip / RATE; f[12] = EVERY; f[13] = late; f[14] = born; f[15] = now; f[16] = .5 + .5 * S.leak; f[17] = COVER / RATE * skip; f[18] = seat ? 1 : 0; f[19] = between; f[20] = sy; f[21] = cy; f[22] = f[23] = 0;
     f[24] = -wide / 2; f[25] = 4.2 - long; f[26] = .1; f[27] = wide * long * high / (CELLS[0] * CELLS[1] * CELLS[2]); f[28] = 1 / wide; f[29] = 1 / long; f[30] = 1 / high; f[31] = 0; f[32] = now - three[1].from; f[33] = now - three[2].from; f[34] = f[35] = 0; this.frame(camera, tanX, tanY, born); return this.count = count;
   }
 
@@ -91,7 +91,7 @@ export class Steam {
   private frame(camera: ArrayLike<number>, tanX: number, tanY: number, born: number) {
     const f = this.f, r = this.rect, s = f[20], c = f[21], at = [f[0] - camera[12], f[1] - camera[13], f[2] - camera[14]], lo = [0, 0, 0], hi = [0, 0, 0], drift = [(f[4] * c - f[5] * s) * 1.5, (f[4] * s + f[5] * c) * 1.5, 0];
     for (let k = 1; k < PAST; k += 2) { const o = HEAD + k * POSE, age = f[13] + (k - 1) * EVERY; if (age - EVERY > Math.min(born, LIFE / (1 + Math.hypot(f[o + 4], f[o + 5]) / 14))) continue; [f[o] * c - f[o + 1] * s, f[o] * s + f[o + 1] * c, f[o + 2]].forEach((x, i) => { lo[i] = Math.min(lo[i], x); hi[i] = Math.max(hi[i], x); }); }
-    [-1.4, .3, .15].forEach((x, i) => { lo[i] += x + Math.min(drift[i], 0); }); [1.4, 2.8, 3.7].forEach((x, i) => { hi[i] += x + Math.max(drift[i], 0); }); let x0 = 1, y0 = 1, x1 = 0, y1 = 0, whole = false;
+    [-1.6, -.8, .1].forEach((x, i) => { lo[i] += x + Math.min(drift[i], 0); }); [1.7, 3.9, 5].forEach((x, i) => { hi[i] += x + Math.max(drift[i], 0); }); let x0 = 1, y0 = 1, x1 = 0, y1 = 0, whole = false;
     for (let k = 0; k < 8; k++) {
       const x = k & 1 ? hi[0] : lo[0], y = k & 2 ? hi[1] : lo[1], z = k & 4 ? hi[2] : lo[2], a = at[0] + x * c + y * s, b = at[1] - x * s + y * c, h = at[2] + z, d = -(camera[8] * a + camera[9] * b + camera[10] * h); if (d < .3) { whole = true; break; }
       const p = .5 + .5 * (camera[0] * a + camera[1] * b + camera[2] * h) / (d * tanX), q = .5 - .5 * (camera[4] * a + camera[5] * b + camera[6] * h) / (d * tanY); x0 = Math.min(x0, p); x1 = Math.max(x1, p); y0 = Math.min(y0, q); y1 = Math.max(y1, q);

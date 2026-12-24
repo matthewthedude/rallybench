@@ -1,6 +1,6 @@
 /** From the state of the game to everything that one picture depends on (FrameInput). Nothing is allocated while driving. */
 import type { CameraMode, CarEvent, CarState, Settings, Weather } from '../types';
-import { bodyMatrix, mat4, type Mat4 } from '../core/math';
+import { bodyMatrix, mat4, type Mat4, type Vec3 } from '../core/math';
 import type { DamageNow } from '../damage/types';
 import type { Past } from '../fx/steam';
 import type { FrameInput, RivalInput } from '../render/parts';
@@ -16,7 +16,7 @@ const SUNS = [[3.4, 3.4 * .72, 3.4 * .44], [3.6, 3.6 * .67, 3.6 * .37]] as const
 /** Heading that lies between the two suns. */
 const SECOND_SUN = -58 * RAD;
 /** Mean wind of the film (its rain drifts with it), m/s. */
-const WIND = [1.4, .5];
+const WIND = [1.4, .5], /** without its gusts, as `build` makes them */ BREEZE: Vec3 = [.62 * WIND[0], .62 * WIND[1], 0];
 
 export interface Lens { tanX: number; tanY: number }
 /**
@@ -77,7 +77,7 @@ export class FrameBuilder {
     i.time = time; i.dt = dt; mat4.copy(i.camera as Mat4, v.matrix); lensFor(v.fov, aspect, this.lens); i.tanX = this.lens.tanX; i.tanY = this.lens.tanY;
     i.sun = o.sun ?? w.sun; i.sunDir[0] = Math.sin(w.sunAzimuth) * ce; i.sunDir[1] = Math.cos(w.sunAzimuth) * ce; i.sunDir[2] = Math.sin(w.sunElevation); i.sunColor[0] = S[0]; i.sunColor[1] = S[1]; i.sunColor[2] = S[2]; i.haze = Math.round((HAZE[0] + (HAZE[1] - HAZE[0]) * Math.min(Math.max((c.s - HAZE_FROM) / (HAZE_TO - HAZE_FROM), 0), 1)) * 100) / 100; i.sky = w.sky; i.fog = o.fog ?? w.fog; i.rain = o.rain ?? w.rain;
     // gusts: the plants bend and tremble with the wind, in the still pictures of the film they stand still
-    const gust = calm ? 0 : Math.max(.15, .62 + .34 * drift(time * .21, 1) + .22 * drift(time * .67, 2)), turn = calm ? 0 : .35 * drift(time * .13, 3); i.wind[0] = gust * (WIND[0] * Math.cos(turn) - WIND[1] * Math.sin(turn)); i.wind[1] = gust * (WIND[0] * Math.sin(turn) + WIND[1] * Math.cos(turn));
+    const gust = calm ? 0 : Math.max(.15, .62 + .34 * drift(time * .21, 1) + .22 * drift(time * .67, 2)), turn = calm ? 0 : .35 * drift(time * .13, 3); i.wind[0] = gust * (WIND[0] * Math.cos(turn) - WIND[1] * Math.sin(turn)); i.wind[1] = gust * (WIND[0] * Math.sin(turn) + WIND[1] * Math.cos(turn)); i.breeze = calm ? i.wind : BREEZE;
     mat4.copy(i.car, v.car); i.speed = c.speed; i.sd[0] = c.s; i.sd[1] = baked(c.d); i.road = this.plane.update(v.matrix, c.s);
     // the cameras on the bonnet and at the wheel are fixed to the body too, but they see the car from outside
     const inside = i.cockpit = v.mode === 'cockpit' || (v.mode === 'trackside' && v.shot === 'cabin'); i.shutter = (inside || v.mode === 'bonnet' ? SHUTTER.inside : SHUTTER.outside) * (o.mb ?? st.motionBlur) * this.flow; i.lodScale = o.lod ?? lod * Math.min(1, Math.tan(v.fov * Math.PI / 360) / .649);     // a long lens brings far plants near: finer levels for them

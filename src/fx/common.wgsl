@@ -13,7 +13,7 @@ struct FxFrame {
   lens: vec4f,                          // radius of the opening of the lens, 1 / distance where it is sharp, log2 of the distance of the car, light of the flame at the exhaust
   flame: vec4f,                         // its length, which shape, strength; how much detail there may be, 0 .. 1
   veil: vec4f,                          // mist behind the car that shows no parcels: area per metre of its way, bend of the way, speed, how far it reaches
-  steam: vec4f,                         // the small picture of the steam: width, height, how many pixels of the picture lie side by side in one of its own; its finest size that is in use
+  steam: vec4f,                         // the largest of the small pictures of the steam: width, height; pixels that a parcel is wide at least in the finest one that is in use; which one that is
 }
 @group(1) @binding(0) var<uniform> X: FxFrame;
 

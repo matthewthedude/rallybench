@@ -15,7 +15,7 @@ export interface FrameInput {
   /** 0 = closed clouds .. 1 = the sun of the film; unit vector to the sun; its irradiance at normal incidence; brightness of the sky, fog and rain (1 = film) */
   sun: number; sunDir: Vec3; sunColor: Vec3; sky: number; fog: number; rain: number;
   /** strength of the haze in front of the sun: .8 in the cockpit shot of the film, .45 at its end */
-  haze?: number; wind: Vec3;
+  haze?: number; wind: Vec3; /** its mean, without the gusts: what stays in the air for a while drifts with it, m/s */ breeze?: Vec3;
   /** car space to world, speed in m/s, place on the stage */
   car: Mat4; speed: number; sd: [number, number];
   /** plane of the road in front of the car for reflections: unit normal and distance, dot(n, world) + d = 0 */
