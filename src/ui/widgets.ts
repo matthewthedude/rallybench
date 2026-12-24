@@ -61,6 +61,10 @@ const ARROWS: Record<string, string> = { '←': 'M13 8H3M7 4L3 8L7 12', '→': '
 export function keys(text: string): HTMLElement {
   const e = h('span', 'keys'); for (const w of text.split(' ')) e.append(w === '/' || /^[a-z]/.test(w) ? h('span', 'or', w === '/' ? 'or' : w) : ARROWS[w] ? h('kbd', 'ar', markup(`<svg viewBox="0 0 16 16"><path d="${ARROWS[w]}"/></svg>`)) : h('kbd', '', w.replace('_', ' '))); return e;
 }
+/** Four corners: full screen on, and off again when the page has it (.whole). */
+export function fullButton(run: () => void): HTMLButtonElement {
+  const b = h('button', 'full', keys('F'), markup('<svg viewBox="0 0 28 28"><path class="wide" d="M3 10V3H10M18 3H25V10M25 18V25H18M10 25H3V18"/><path class="small" d="M10 3V10H3M25 10H18V3M18 25V18H25M3 18H10V25"/></svg>')); b.type = 'button'; b.title = 'Full screen'; b.setAttribute('aria-label', 'Full screen'); b.addEventListener('mousedown', e => e.preventDefault()); b.addEventListener('click', run); return b;
+}
 /** Buttons of a gamepad: letters are round, "_" stands for a space. */
 export const pads = (text: string) => { const e = h('span', 'pads'); for (const w of text.split(' ')) e.append(h('i', /^[ABXY]$/.test(w) ? 'round' : '', w.replace('_', ' '))); return e; };
 /** Key and what it does; with a gamepad in the hands its button is shown instead. */

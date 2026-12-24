@@ -11,6 +11,7 @@
 import type { Pack } from '../core/pack.ts';
 import { endAt, foldS, reflect, reflectDir } from './ends.ts';
 import { cos, sin } from '../physics/num.ts';
+import { narrow, widen } from './wide.ts';
 
 /** One place of the centre line. */
 export interface CentrePoint {
@@ -111,13 +112,17 @@ export class Track {
     this.meta = meta; this.length = meta.length; this.ds = meta.ds; this.n = a.x.length; this.X = a.x; this.Y = a.y; this.Z = a.z; this.H = a.head; this.K = a.k; this.B = a.bank; this.EL = a.edgeL; this.ER = a.edgeR; this.OP = a.open; this.LD = a.line_d; this.LV = a.line_v;
     this.road = a.h_road; this.land = a.h_land; this.surf = a.surf; this.map = a.sdmap; this.runMeta = runMeta; this.runTime = runMeta?.duration ?? 0;
     if (runMeta) { this.hz = runMeta.hz; this.runN = runMeta.n; this.wz = r.wz; for (const k of RUN_KEYS) this.run[k] = r[RUN[k]]; for (const k in r) if (/^(cam|fov|focus)_/.test(k)) this.cams[k] = r[k]; }
-    this.indexSolids(a.solids); Track.last = this;
+    this.indexSolids(this.placed(a.solids)); Track.last = this;
   }
+  /** Solids (x, y, r, top, type) in the places where they stand. */
+  protected placed(a: Float32Array): Float32Array { return a; }
+  /** Where something that was chosen for the stage of the film, d metres beside the road, stands here. */
+  side(d: number): number { return d; }
 
   /** From packs that are read already (Node: read the files, then parsePack of core/pack.ts). Without the run, runAt and runAtS stay at zero. */
   static async from(track: Pack<TrackMeta>, run?: Pack<RunMeta>): Promise<Track> {
     const all = async (p: Pack<any>) => { const k = Object.keys(p.entries), v = await Promise.all(k.map(q => p.get(q))); return Object.fromEntries(k.map((q, i) => [q, v[i]])); };
-    return new Track(track.meta, await all(track), run ? run.meta : null, run ? await all(run) : {});
+    return new this(track.meta, await all(track), run ? run.meta : null, run ? await all(run) : {});
   }
 
   /** From the asset folder. */
@@ -231,3 +236,17 @@ export class Track {
   /** Horizontal field of view of that frame in degrees. */
   filmFov(shot: string, frame: number): number { const a = this.cams['fov_' + shot]; return a ? a[clamp(Math.round(frame) - 1, 0, a.length - 1)] : this.runMeta!.shots[shot].fov; }
 }
+
+/** The stage of the online races, see wide.ts. Lengths and bends are the same; d is measured on the wide road. */
+export class WideTrack extends Track {
+  constructor(meta: TrackMeta, a: Record<string, any>, runMeta: RunMeta | null, r: Record<string, any>) { super(meta, { ...a, edgeL: a.edgeL.map(widen), edgeR: a.edgeR.map(widen), line_d: a.line_d.map(widen) }, runMeta, r); }
+  protected placed(a: Float32Array): Float32Array { const b = a.slice(), p = { x: 0, y: 0 }; for (let o = 0; o < b.length; o += 5) if (this.spread(b[o], b[o + 1], p)) { b[o] = p.x; b[o + 1] = p.y; } return b; }
+  side(d: number): number { return widen(d); }
+  height(s: number, d: number): number { return super.height(s, narrow(d)); }
+  surface(s: number, d: number, out?: SurfacePoint): SurfacePoint { return super.surface(s, narrow(d), out); }
+  /** Where the place (x, y) of the stage of the film has gone. false = it has not moved. */
+  spread(x: number, y: number, out: { x: number; y: number }): boolean {
+    const p = this.project(x, y, NaN, FOOT), m = widen(p.d) - p.d; out.x = x; out.y = y; if (m === 0) return false; const h = this.sample(p.s, CENTRE).heading; out.x += cos(h) * m; out.y -= sin(h) * m; return true;
+  }
+}
+const FOOT: StagePoint = { s: 0, d: 0 }, CENTRE = centrePoint();

@@ -28,7 +28,7 @@ struct FsOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 @vertex fn over_vertex(@builtin(vertex_index) i: u32) -> FsOut { let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); var o: FsOut; o.pos = vec4f(p.x * 2 - 1, 1 - p.y * 2, 0, 1); o.uv = p; return o; }
 /** Mist behind the car without any structure: a soft body in its wake, summed up along the ray. */
 @fragment fn veil_fragment(i: FsOut) -> BlobSum {
-  let d = V.forward + V.right * ((i.uv.x * 2 - 1) * V.tanX + 1e-5) + V.up * ((1 - i.uv.y * 2) * V.tanY + 1e-5); let v = length(X.carVel.xy); let a = select(-normalize(F.carY.xy), -X.carVel.xy / max(v, .01), v > 2.5); let s = vec2f(-a.y, a.x);
+  let d = V.forward + V.right * ((i.uv.x * 2 - 1) * V.tanX + 1e-5) + V.up * ((1 - i.uv.y * 2) * V.tanY + 1e-5); let a = vec2f(sin(X.tail), cos(X.tail)); let s = vec2f(-a.y, a.x);
   let c = V.cam - F.carPos; let p0 = vec3f(dot(c.xy, s), dot(c.xy, a), c.z); let pd = vec3f(dot(d.xy, s), dot(d.xy, a), d.z) + 1e-6;
   let lo = (vec3f(-4.6, 1.1, -.3) - p0) / pd; let hi = (vec3f(4.6, X.veil.w, 3.2) - p0) / pd; let n0 = min(lo, hi); let n1 = max(lo, hi); let t0 = max(max(n0.x, max(n0.y, n0.z)), .3); let t1 = min(n1.x, min(n1.y, n1.z)); if (t1 <= t0) { discard; }
   let dt = (t1 - t0) / 10; var sum = vec4f(0); var way = vec2f(0); var sun = 0.0;

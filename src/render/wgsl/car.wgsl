@@ -46,7 +46,7 @@ fn was(v: CarIn, N: Node, p: vec3f) -> vec3f {
   let b = bone(v); if (b.x == 0) { return back(N, apply(N, a)); } let i = u32(b.x); return mix(back(nodes[i], a), back(nodes[i + 1u], a), b.y);
 }
 @vertex fn car_vertex(v: CarIn) -> CarOut {
-  let N = nodes[v.id & 255u]; let l = local(v, N); var o: CarOut; o.p = placed(v, N, l.p); o.normal = turned(v, N, l.n); o.tangent = vec4f(turned(v, N, oct_decode(v.tan.xy)), sign(v.tan.z)); o.uv = v.uv; o.id = v.id; o.rel = to_world(o.p - C.cam); if (V.kind == 1) { o.rel = to_world(o.p) + (F.carPos - V.cam); } o.pos = V.viewProj * vec4f(o.rel, 1);
+  let N = nodes[v.id & 255u]; let l = local(v, N); var o: CarOut; o.p = placed(v, N, l.p); o.normal = turned(v, N, l.n); o.tangent = vec4f(turned(v, N, oct_decode(v.tan.xy)), sign(v.tan.z)); o.uv = v.uv; o.id = v.id; o.rel = to_world(o.p - C.cam); if (V.kind >= 1) { o.rel = to_world(o.p) + (F.carPos - V.cam); } o.pos = V.viewProj * vec4f(o.rel, 1);
   o.was = was(v, N, l.p); return o;
 }
 /** Second target of the cabin: how far the point has moved in the picture since the last frame, without the jitter. */
@@ -104,10 +104,12 @@ fn car_shade(i: CarOut, m: Mat) -> vec3f {
       let sh = own_shadow(i.p, m.g, i.pos.xy); if (sh > .002) { let h = normalize(l + v); let e = C.sunColor * C.sun * sh * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy); c += e * (body / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(m.rough, .09))); if (m.coat > .01) { let hc = sat(dot(m.g, h)); c += e * m.coat * fresnel1(.04, sat(dot(v, h))) * ggx(hc, max(dot(m.g, l), .01), NoV, max(film, .1)); } }
     }
   }
+  // the lamps of the car behind, in a race
+  if (!inside) { c += body * m.cavity * beside_other(i.rel, to_world(n)); }
   return c;
 }
-/** Alpha of the picture = which part of the car this is, for the anti-aliasing: (node + 1) / 64. Parts that hang loose (nodes from 64 on) go with the bodywork, those on the road (bit 22) belong to the world. */
-fn tag(i: CarOut) -> f32 { let k = i.id & 255u; return select(select(f32(k + 1u) / 64.0, .5, k >= 64u), 1.0, ((i.id >> 22u) & 1u) == 1u); }
+/** Alpha of the picture = which part of the car this is, for the anti-aliasing: (node + 1) / 64. Parts that hang loose (nodes from 64 on) go with the bodywork, those on the road (bit 22) belong to the world. All of the car of the opponent is .875. */
+fn tag(i: CarOut) -> f32 { if (faded(i.pos.xy)) { discard; } let k = i.id & 255u; return select(select(select(f32(k + 1u) / 64.0, .5, k >= 64u), .875, C.rival > 0), 1.0, ((i.id >> 22u) & 1u) == 1u); }
 
 fn shade_opaque(i: CarOut) -> vec4f { let m = material(i); var c = car_shade(i, m); if (U.emit > 0) { c += textureSample(tEmit, linearClamp, i.uv).rgb * U.emit; } return vec4f(c, tag(i)); }
 fn shade_cutout(i: CarOut) -> vec4f { let m = material(i); let a = textureSample(tBase, linearClamp, i.uv).a; let c = car_shade(i, m); if (a < .5) { discard; } return vec4f(c, tag(i)); }
@@ -151,6 +153,6 @@ fn shade_glass(i: CarOut) -> vec4f {
 @fragment fn car_lamp_two(i: CarOut) -> Two { return Two(shade_lamp(i), moved(i)); }
 @fragment fn car_visor(i: CarOut) -> @location(0) vec4f { return shade_visor(i); }
 @fragment fn car_visor_two(i: CarOut) -> Two { return Two(shade_visor(i), moved(i)); }
-@fragment fn car_glass(i: CarOut) -> @location(0) vec4f { return shade_glass(i); }
+@fragment fn car_glass(i: CarOut) -> @location(0) vec4f { let c = shade_glass(i); if (faded(i.pos.xy)) { discard; } return c; }
 /** Only the alpha of the picture: lettering and thick dirt on the panes move with the car, what one sees through the glass does not. */
-@fragment fn car_print(i: CarOut) -> @location(0) vec4f { if (textureSample(tOrm, linearClamp, i.uv).r < .5) { discard; } return vec4f(0, 0, 0, .5); }
+@fragment fn car_print(i: CarOut) -> @location(0) vec4f { if (textureSample(tOrm, linearClamp, i.uv).r < .5 || faded(i.pos.xy)) { discard; } return vec4f(0, 0, 0, select(.5, .875, C.rival > 0)); }

@@ -6,6 +6,7 @@ import { newTouch, type Touch } from '../damage/types.ts';
 import type { Car } from './car.ts';
 import { DT } from './params.ts';
 import { turn as turnTo } from './state.ts';
+import { copyBody, meet, newBody, type Body } from './meet.ts';
 import { cos, exp, hypot, sin } from './num.ts';
 
 /** Points of the body that can touch the ground, car space: bumpers, sills, sump, roof, shoulders. */
@@ -34,11 +35,17 @@ export class Collider {
   private at = -1;
   /** Somebody who wants to know where the body touches something (the dents in the picture). It is only told: nothing of the drive depends on it, and it must not change the car. The object is used again for the next touch. */
   onTouch: ((q: Touch) => void) | null = null; private told: Touch = newTouch();
+  /** The car of the opponent, as long as the two can touch; null = nobody else is on the road. `self` = this car just before the contacts of the step: what the opponent's car runs into. */
+  other: Body | null = null; readonly self: Body = newBody();
+  /** what engine, brakes and road have added to the velocity in the last step, and the velocity at its end: who steps first needs to know what the other car is about to do, or a push between two cars would be worth less in one direction */
+  readonly drift = new Float64Array(3); private end = new Float64Array(3);
 
   constructor(car: Car) { this.car = car; this.broken = new Uint8Array(car.track.solids.length); }
 
   /** Everything stands again. */
   mend() { this.broken.fill(0); this.brokenList.length = 0; }
+  /** The state of the car came from somewhere else: look at the ground below every point again. */
+  taken() { this.wait.fill(0); }
   /** The car was put somewhere else. */
   moved() { this.sideOf = -1; this.nx = this.ny = 1e9; this.wait.fill(0); this.brush = 0; }
 
@@ -58,7 +65,9 @@ export class Collider {
     const q = this.told, f = this.onTouch; if (!f || q.dv <= 0) return; const p = this.car.p, R = this.car.R; q.solid = solid; q.r = r; q.top = top; q.x = rx; q.y = ry + p.cgY; q.z = rz + p.cgZ; q.nx = nx; q.ny = ny; q.nz = nz; q.ux = R[2]; q.uy = R[5]; q.uz = R[8]; f(q);
   }
 
-  step() { this.before.set(this.car.vel); this.solids(); this.at = -1; this.ground(); }
+  step() {
+    const v = this.car.vel, u = this.drift, e = this.end; this.before.set(v); u[0] = v[0] - e[0]; u[1] = v[1] - e[1]; u[2] = v[2] - e[2]; if (this.other) { copyBody(this.car, this.self); meet(this.car, this.other); } this.solids(); this.at = -1; this.ground(); e.set(v);
+  }
 
   private solids() {
     const c = this.car, R = c.R, pos = c.pos, p = c.p; this.brush *= exp(-DT * 9);

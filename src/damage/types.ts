@@ -66,7 +66,7 @@ export interface Dent {
 /** Star in the windscreen: place on the glass (car space) and strength. */
 export interface Star { t: number; x: number; y: number; z: number; force: number; seed: number }
 
-export type Made = 'wood' | 'stone' | 'earth' | 'metal' | 'none';
+export type Made = 'wood' | 'stone' | 'earth' | 'metal' | 'car' | 'none';
 /** Short thing that throws bits around or makes a noise, in the world.
  * touch: the body hits or rubs `made` (told up to 60 times a second while it lasts) · drag: a hanging part scrapes over the road · part: `part` comes off (or gets loose: force < .5) · lens: a lamp breaks · glass: a pane falls out or cracks (force < .5) */
 export interface Burst {

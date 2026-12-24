@@ -6,11 +6,18 @@ struct Node { lo: vec4f, size: vec4f, m0: vec4f, m1: vec4f, m2: vec4f, p0: vec4f
 @group(1) @binding(2) var envCube: texture_cube<f32>;                      // the world around the car, world axes, blurred levels
 @group(1) @binding(3) var panoLit: texture_2d<f32>;                        // the cabin seen from its middle in its present light, windows included, blurred levels
 @group(1) @binding(4) var carShadow: texture_depth_2d;
-struct CarU { cam: vec3f, fill: f32, sunDir: vec3f, sun: f32, sunColor: vec3f, steer: f32, shadow: mat4x4f, leds: u32, screenGain: f32, wetGlass: f32, brake: f32, panoPos: vec3f, ground: f32, camPrev: vec3f, dashLight: f32, prevClip: mat4x4f, steerPrev: f32, arm: f32, armPrev: f32, spare: f32, grip: vec4f, gripPrev: vec4f }   // prevClip: car space of the last frame -> its picture; arm: steering shape that the right sleeve shows; grip: shares of the right glove open, on the gear lever, on the handbrake (the rest: on the rim)
+struct CarU { cam: vec3f, fill: f32, sunDir: vec3f, sun: f32, sunColor: vec3f, steer: f32, shadow: mat4x4f, leds: u32, screenGain: f32, wetGlass: f32, brake: f32, panoPos: vec3f, ground: f32, camPrev: vec3f, dashLight: f32, prevClip: mat4x4f, steerPrev: f32, arm: f32, armPrev: f32, rival: f32, grip: vec4f, gripPrev: vec4f }   // prevClip: car space of the last frame -> its picture; arm: steering shape that the right sleeve shows; grip: shares of the right glove open, on the gear lever, on the handbrake (the rest: on the rim); rival: 0 = the own car, else how clearly that of the opponent can be seen
 @group(1) @binding(5) var<uniform> C: CarU;
 @group(1) @binding(6) var screenTex: texture_2d<f32>;
 @group(1) @binding(7) var behind: texture_2d<f32>;                         // the finished world behind the glass
 @group(1) @binding(8) var spare: texture_2d<f32>;
+
+/** Only in the pipelines for the car of the opponent while it fades. */
+override FADES: bool = false;
+/** Grain by grain, all parts of the car at the same pixels, so that one does not look into it; the anti-aliasing makes a veil of it. */
+fn faded(pix: vec2f) -> bool { return FADES && noise4(pix, F.frame).w >= C.rival; }
+/** Share of a pane that is laid over the picture. */
+fn veil() -> f32 { return select(1.0, C.rival, C.rival > 0); }
 
 fn to_world(v: vec3f) -> vec3f { return F.carX * v.x + F.carY * v.y + F.carZ * v.z; }
 fn to_car(v: vec3f) -> vec3f { return vec3f(dot(v, F.carX), dot(v, F.carY), dot(v, F.carZ)); }

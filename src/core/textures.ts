@@ -86,7 +86,7 @@ fn bc4(c: u32) -> vec2u {
   out[at] = vec4u(bc4(0u), bc4(1u));
 }`;
 
-export interface TextureOptions { kind: Kind; /** false = one level only */ mips?: boolean; /** false = keep 8 bit RGBA */ compress?: boolean; label?: string; /** several pictures stacked vertically become the layers of an array */ layers?: number }
+export interface TextureOptions { kind: Kind; /** false = one level only */ mips?: boolean; /** false = keep 8 bit RGBA */ compress?: boolean; label?: string; /** several pictures stacked vertically become the layers of an array */ layers?: number; /** last work on the largest level (rgba8unorm), before the smaller ones are made of it */ change?: (enc: GPUCommandEncoder, picture: GPUTexture) => void }
 
 export class Textures {
   private mipPipe: GPUComputePipeline; private bcPipe: GPUComputePipeline; private modes: Record<string, GPUBuffer> = {}; bytes = 0;
@@ -118,7 +118,7 @@ export class Textures {
     for (let layer = 0; layer < layers; layer++) {
       if ('data' in img) d.queue.writeTexture({ texture: tmp }, img.data as BufferSource, { offset: layer * h * w * 4, bytesPerRow: w * 4, rowsPerImage: h }, [w, h]);
       else d.queue.copyExternalImageToTexture({ source: list ? list[layer] : img, origin: [0, list ? 0 : layer * h] }, { texture: tmp, premultipliedAlpha: false }, [w, h]);
-      const enc = d.createCommandEncoder();
+      const enc = d.createCommandEncoder(); o.change?.(enc, tmp);
       for (let m = 1; m < mips; m++) {
         const p = enc.beginComputePass(); p.setPipeline(this.mipPipe); p.setBindGroup(0, d.createBindGroup({ layout: this.mipPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: tmp.createView({ baseMipLevel: m - 1, mipLevelCount: 1 }) }, { binding: 1, resource: tmp.createView({ baseMipLevel: m, mipLevelCount: 1 }) }, { binding: 2, resource: { buffer: this.modes[o.kind] } }] }));
         p.dispatchWorkgroups(Math.ceil(Math.max(1, w >> m) / 8), Math.ceil(Math.max(1, h >> m) / 8)); p.end();

@@ -4,6 +4,7 @@
  * (projected Gauss-Seidel, warm start), so a locked wheel, a spinning axle or a slipping clutch need no special cases and nothing can start to oscillate. */
 import { CAR, DT, type CarParams } from './params.ts';
 import { exp, pow } from './num.ts';
+import { carry } from './carry.ts';
 
 const RPM = 30 / Math.PI, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, sst = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const UP = { cut: .078, neutral: .014, gear: .034 }, DOWN = { gear: .085, end: .165 };
@@ -12,6 +13,9 @@ const UP = { cut: .078, neutral: .014, gear: .034 }, DOWN = { gear: .085, end: .
 export const COAST = { drag: .7, front: .12, lock: .25 };
 /** Handbrake: the driver opens the clutch and keeps the engine at the speed that fits the front wheels, at least at `rpm`, at `gas` with the foot down, so there is power when the clutch bites again. Seconds to open and to bite. */
 export const PULL = { rpm: 3800, gas: 6600, open: .02, bite: .15 };
+
+/** What the next step depends on. */
+const KEPT = ['w', 'gear', 'throttle', 'boost', 'clutch', 'limiter', 'shiftTime', 'shiftDir', 'target', 'from', 'clutchTorque', 'turbo', 'pressure', 'cut', 'load', 'lastFoot', 'popLeft', 'popWait', 'seed', 'centre', 'grab', 'coast', 'shock', 'P'];
 
 export class Powertrain {
   readonly p: CarParams;
@@ -32,6 +36,9 @@ export class Powertrain {
   constructor(p: CarParams = CAR) { this.p = p; for (let g = 1; g <= 6; g++) this.ratio[g] = 8200 / RPM / (p.top[g - 1] / p.tyreR); this.ratio[7] = -8200 / RPM / (p.topReverse / p.tyreR); }
 
   reset(rpm = 1050, gear = 1) { this.w = rpm / RPM; this.gear = this.target = this.from = gear; this.throttle = this.boost = this.pressure = this.load = this.lastFoot = this.cut = this.pop = this.popLeft = this.popWait = 0; this.turbo = .34; this.shiftTime = 9; this.shiftDir = 0; this.centre = this.grab = 1; this.coast = this.shock = 0; this.limiter = false; this.clutch = 0; this.seed = 1; this.P.fill(0); }
+
+  /** The state as numbers, see Car.carry. */
+  carry(a: Float32Array, o: number, read: boolean): number { return carry(this, KEPT, a, o, read); }
 
   get rpm() { return this.w * RPM; }
   get shifting() { return this.shiftTime < (this.shiftDir > 0 ? UP.cut : DOWN.end); }

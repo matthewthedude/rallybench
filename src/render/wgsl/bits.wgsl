@@ -14,7 +14,7 @@ struct BitsFrame {
 struct Throw {
   at: vec3f, force: f32,            // place in the world
   vel: vec3f, slide: f32,           // speed of the car just before
-  n: vec3f, kind: u32,              // away from the obstacle, or out of the car
+  n: vec3f, kind: u32,              // away from the obstacle, or out of the car; + 256: off the car of the opponent in an online race
   along: vec3f, seed: u32,          // level and along the body, forwards when it slides
   span: vec3f, late: f32,           // half of the place where they come from: along, upwards, along n; seconds over which they leave it
   tint: vec3f, own: f32,            // flakes: shares of white, blue and black, the rest is red; lamps: colour of the glass; 1 = dirt that the car has carried along
@@ -172,15 +172,17 @@ fn start(t: Throw, h: u32, jet: u32) -> Start {
 
 fn turned(v: vec3f, axis: vec3f, a: f32) -> vec3f { let c = cos(a); return v * c + cross(axis, v) * sin(a) + axis * (dot(axis, v) * (1 - c)); }
 const WHITE = vec3f(.50, .495, .475); const BLUE = vec3f(.014, .018, .060); const RED = vec3f(.27, .011, .013); const DIRT = vec3f(.047, .036, .026); const BLACK = vec3f(.027, .027, .028);
+/** White, blue and red of the second livery (paint.ts). */
+const GREEN = vec3f(.0036, .050, .0225); const YELLOW = vec3f(.45, .245, .010); const CREAM = vec3f(.52, .49, .405);
 /** Colour of a piece and how rough it is. */
-fn stuff(t: Throw, h: u32, size: f32) -> vec4f {
+fn stuff(t: Throw, h: u32, size: f32, his: bool) -> vec4f {
   let r = rnd(h, 40u); let own = .78 + .3 * rnd(h, 41u); let m = rnd(h, 42u);
   switch (t.kind) {
     case CRUMB: { return vec4f(.55, .62, .575, .1); }
     case DROP: { return vec4f(1, 1, 1, .1); }
     case SHARD: { return vec4f(t.tint, .1); }
     case PAINT, PLASTIC: { if (r < t.tint.z + .2 * smoothstep(.02, .05, size)) {   // more of the large shards are black, they come from behind the painted shell
-      return vec4f(BLACK * own, .5); } let q = (r - t.tint.z) / (1 - t.tint.z); let c = select(select(RED, BLUE, q < t.tint.x + t.tint.y), WHITE, q < t.tint.x); return vec4f(mix(c * own, DIRT, .35 * m * m), .34); }
+      return vec4f(BLACK * own, .5); } let q = (r - t.tint.z) / (1 - t.tint.z); let c = select(select(select(RED, CREAM, his), select(BLUE, YELLOW, his), q < t.tint.x + t.tint.y), select(WHITE, GREEN, his), q < t.tint.x); return vec4f(mix(c * own, DIRT, .35 * m * m), .34); }
     case SPLINTER: { return vec4f(mix(vec3f(.38, .26, .135), vec3f(.21, .125, .065), m) * own, .6); }
     case BARK: { return vec4f(mix(vec3f(.095, .074, .058), vec3f(.045, .036, .031), m) * own, .7); }
     case CLOD: { return vec4f(DIRT * (.6 + .7 * r), .75); }
@@ -215,18 +217,18 @@ fn worth(rel: vec3f, v: vec3f, half: vec3f) -> bool {
 
 @compute @workgroup_size(64) fn move_bits(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x; if (i >= X.total) { return; } var lo = 0u; var hi = X.shown; while (hi - lo > 1u) { let m = (lo + hi) / 2u; if (shown[m].first <= i) { lo = m; } else { hi = m; } }
-  let w = shown[lo]; let t = throws[w.which]; let j = i - w.first; if (t.kind == SPARK) { spark(t, w, i, j); return; }
+  let w = shown[lo]; var t = throws[w.which]; let his = t.kind > 255u; t.kind &= 255u; let j = i - w.first; if (t.kind == SPARK) { spark(t, w, i, j); return; }
   let h = hash_u(t.seed + j * 131u); let s = start(t, h, hash_u(t.seed + 77u + (j / 9u) * 977u)); let age = w.age - s.late; if (age < 0) { return; } let m = pose(t, w.land, s, age, h); if (!m.inside) { return; }
   let rel = (t.at - V.cam) + m.p; for (var k = 0; k < 6; k++) { if (dot(V.planes[k].xyz, rel) + V.planes[k].w < -.12 - .1 * length(rel) * f32(m.since >= 0)) { return; } }   // what lies is drawn one picture later, when the camera has turned
   // what would fly through the cabin has met the glass or the roof
-  if (m.since < 0 && t.kind != CRUMB) { let o = rel + V.cam - F.carPos; let c = vec3f(dot(o, F.carX), dot(o, F.carY), dot(o, F.carZ)); if (abs(c.x) < .80 && c.y > -1.8 && c.y < .75 && c.z > .25 && c.z < min(1.42, .95 + (.75 - c.y) * .62)) { return; } }
+  if (m.since < 0 && t.kind != CRUMB) { let o = rel + V.cam - select(F.carPos, F.otherPos, his); let c = vec3f(dot(o, select(F.carX, F.otherX, his)), dot(o, select(F.carY, F.otherY, his)), dot(o, select(F.carZ, F.otherZ, his))); if (abs(c.x) < .80 && c.y > -1.8 && c.y < .75 && c.z > .25 && c.z < min(1.42, .95 + (.75 - c.y) * .62)) { return; } }
   var b: Bit; b.at = rel; b.vel = m.v * f32(m.since < 0); b.kind = t.kind; b.seed = h; b.half = s.half; b.curl = s.curl; b.alpha = (1 - smoothstep(.06, .25, m.since)) * select(1.0, F.wet, t.kind == DROP);
   // it lies as the ground lets it, on a rough road never quite flat; before that it has turned about one axis
   let lean = rnd(h, 50u) * 6.2832; let up = normalize(m.up + vec3f(cos(lean), sin(lean), 0) * tilt(h)); let a = rnd(h, 52u) * 6.2832; let u = basis(up); let x = u[0] * cos(a) + u[1] * sin(a);
   let axis = normalize(vec3f(sway(h, 53u), sway(h, 54u), .5 * sway(h, 55u)) + cross(vec3f(0, 0, 1), s.v) * .06 + 1e-4); b.x = turned(x, axis, -m.left); b.z = turned(up, axis, -m.left);
   // soft light of the wood; on the ground it follows the shade that is baked into the road. Close to the lamps of the car it is limited, or the bits would be blinding
   let c = soft_fetch(m.sd, max(m.height, .03)); let near = 1 - smoothstep(.1, .5, m.height); let level = lum(c.e) * (1 + c.g.z + c.g.w * .6667); let here = clamp(lum(ground_light(m.sd, 0)) / max(level, 1e-5), .35, 1.5) * beside_sky(rel);
-  b.light = c.e * mix(1, here, near) * (1 + vec3f(c.tint.x, 0, c.tint.y) * .6); let lamps = beside_lamps(rel, vec3f(0, 0, 1), 1); b.light += lamps * min(1, .3 / max(lamps.r, 1e-4)); b.g = c.g; b.sun = sun_visible_vertex(rel); let mat = stuff(t, h, s.half.x); b.color = mat.rgb; b.rough = mat.a; b.ground = pack2x16snorm(m.up.xy); made[i] = b;
+  b.light = c.e * mix(1, here, near) * (1 + vec3f(c.tint.x, 0, c.tint.y) * .6); let lamps = beside_lamps(rel, vec3f(0, 0, 1), 1); b.light += lamps * min(1, .3 / max(lamps.r, 1e-4)); b.g = c.g; b.sun = sun_visible_vertex(rel); let mat = stuff(t, h, s.half.x, his); b.color = mat.rgb; b.rough = mat.a; b.ground = pack2x16snorm(m.up.xy); made[i] = b;
   if (t.kind == DROP && (m.since >= 0 || F.wet < .05)) { return; }
   // it is drawn with the world from the moment it lies, and over the picture until the anti-aliasing has got used to it
   if (m.since >= 0) { put(0u, i); if (is_piece(t.kind) && s.half.x > .005 && dot(rel, rel) < 625) { put(3u, i); } } if (m.since < .25 && worth(rel, b.vel, s.half)) { put(1u, i); }

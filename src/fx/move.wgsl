@@ -22,8 +22,8 @@ struct Blob { a: vec4f, b: vec4f, c: vec4f }                               // a:
     if (need < .01) { return; } let n = atomicAdd(&args[1], 1u); if (n >= STREAKS) { return; } let blur = X.lens.x * px * abs(1 - q.now.z * X.lens.y); let light = ambient_mean(amb) * .6 + ambient_eval(amb, vec3f(0, 0, 1)) * .4 + F.sunColor * (F.sun * sun_visible_vertex(rel) * .25);
     streaks[n] = Streak(vec4f(q.now.xy + o, q.now.z, hw + blur * .5), vec4f(q.old.xy - o, q.old.z, need * near * hw / (hw + blur)), vec4f(in_fog(light * tint, s.p), max(min(blur, 12.0), .5))); return;
   }
-  // when a blow has stopped the car, the spray behind it goes on and lands on the tail: half of it is gone at once
-  let ahead = smoothstep(2.0, 6.0, dot(s.v.xy - X.carVel.xy, X.along)); if (hash1(slot * 17u + 9u) < .6 * ahead) { return; }
+  // when a blow has stopped the car, the spray behind it goes on and lands on the tail: more than half of it is gone soon
+  let ahead = smoothstep(2.0, 6.0, dot(s.v.xy + vec2f(sin(X.tail), cos(X.tail)) * X.veil.z, X.along)); if (hash1(slot * 17u + 9u) < .6 * ahead) { return; }
   let n = u32(clamp(all * 1.1 * X.flame.w, 1, 10)); let blur = X.lens.x * px * abs(1 - q.now.z * X.lens.y); let first = atomicAdd(&args[1], n); if (first + n > STREAKS) { return; }
   let c = air_light(s.p, rel, s.p.z - d.p.z, .72); let fog = fog_between(V.cam, s.p); let up = normalize(cross(d.d, vec3f(d.d.y, -d.d.x, .3))); let side = cross(d.d, up); dice = hash_u(slot * 13u + 5u);
   for (var k = 0u; k < n; k++) {

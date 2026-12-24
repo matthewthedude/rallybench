@@ -27,6 +27,7 @@ Stack: TypeScript + WebGPU (WGSL), no engine, no framework. Vite for development
 | `src/audio` | engine, tyres, wind, rain, wiper | audio |
 | `src/rain` | water on the windscreen, wiper, rain in the air, spray | rain |
 | `src/ui` | menu, HUD, loading screen, settings (DOM + CSS) | ui |
+| `src/net` | online race: connection between two browsers, codes of rooms ([race.md](race.md)) | race |
 | `pipeline/<part>` | offline scripts that make `public/assets/<part>` from the film scene | per part |
 | `public/assets/<part>` | finished data: `.pack`, `.avif`, audio | per part |
 | `test/*.html` | small test pages, one per module | everyone |

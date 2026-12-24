@@ -22,7 +22,7 @@ export class Director {
 
   private views: Shot[] | null = null;
   /** The cameras along the stage, every tripod where it has a free view. */
-  get shots(): Shot[] { return this.views ??= SHOTS.map(q => q.kind === 'stand' ? this.free(q) : q); }
+  get shots(): Shot[] { return this.views ??= SHOTS.map(p => { const q = p.d === undefined ? p : { ...p, d: this.track.side(p.d) }; return q.kind === 'stand' ? this.free(q) : q; }); }
   /** The camera for a car at the place s, or null behind the last one. */
   shotAt(s: number): Shot | null { return this.shots.find(q => s >= q.from && s < q.to) ?? null; }
 
@@ -85,8 +85,8 @@ export class Director {
   // ---------------------------------------------------------------- is the car in the picture?
   private choose(shot: Shot, a: number, b: number): Shot {
     if (this.good(shot, a, b)) return shot; const m = Math.min(b - 1, a + Math.round((b - a) * .55)), side = this.d[m] > 0 ? -1 : 1, s = clamp(this.s[m] + 7, 4, this.track.length - 4);
-    for (const m of [0, 2, -2, 4, -4]) for (const d of [side * 3.1, -side * 3.1]) { const q: Shot = { name: 'corner', kind: 'stand', from: 0, to: 0, s: clamp(s + m, 4, this.track.length - 4), d, h: 1.35, fov: 30, fov2: 50, near: 9 }; if (this.good(q, a, b) && !this.blocked(q, q.s!, a, b)) return q; }
-    return Math.abs(this.d[m]) < 3 && this.cuts[this.cuts.length - 1]?.shot === CHASE ? CABIN : CHASE;
+    for (const m of [0, 2, -2, 4, -4]) for (const d of [this.track.side(side * 3.1), this.track.side(-side * 3.1)]) { const q: Shot = { name: 'corner', kind: 'stand', from: 0, to: 0, s: clamp(s + m, 4, this.track.length - 4), d, h: 1.35, fov: 30, fov2: 50, near: 9 }; if (this.good(q, a, b) && !this.blocked(q, q.s!, a, b)) return q; }
+    return Math.abs(this.d[m]) < this.track.side(3) && this.cuts[this.cuts.length - 1]?.shot === CHASE ? CABIN : CHASE;
   }
 
   /** A snow pole or a sign close to the lens spoils the picture: the tripod moves along the road until nothing is in the way. */
@@ -107,7 +107,7 @@ export class Director {
   private good(q: Shot, a: number, b: number): boolean {
     if (q.kind === 'cockpit' || q.kind === 'clamp' || q.kind === 'chase') return true; const moves = q.kind === 'ride' || q.kind === 'track'; let hidden = 0;
     for (let i = a; i < b; i++) {
-      if (moves && Math.abs(this.d[i]) > 2.9) return false; shotPlace(this.track, q, this.s[i], this.d[i], this.p); const dx = this.p.x - this.x[i], dy = this.p.y - this.y[i], sn = Math.sin(this.yaw[i]), cs = Math.cos(this.yaw[i]);
+      if (moves && Math.abs(this.d[i]) > this.track.side(2.9)) return false; shotPlace(this.track, q, this.s[i], this.d[i], this.p); const dx = this.p.x - this.x[i], dy = this.p.y - this.y[i], sn = Math.sin(this.yaw[i]), cs = Math.cos(this.yaw[i]);
       if (this.p.z - this.z[i] < 2.2 && Math.abs(dx * cs - dy * sn) < 1.75 && Math.abs(dx * sn + dy * cs) < 3.4) return false; if (q.kind !== 'drone' && this.behind(dx, dy, i)) hidden++;
     } return hidden < (b - a) * .22;
   }

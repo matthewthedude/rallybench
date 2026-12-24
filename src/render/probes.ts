@@ -9,6 +9,7 @@ import { DEPTH, HDR, VIEW_BYTES, entry, layoutOf } from './layouts';
 import type { FrameInput, WorldView } from './parts';
 import type { Renderer } from './renderer';
 import { SHARED } from './shared';
+import { WIDE as TWO } from '../world/wide';
 import type { Track } from '../world/track';
 import mirrorCode from './wgsl/probe_mirror.wgsl?raw';
 import groundCode from './wgsl/road_common.wgsl?raw';
@@ -44,7 +45,7 @@ export function lobeTaps(rough: number, texel: number, bias = .5): Float32Array 
 
 export class Probes {
   /** the world around the car, world axes, level = roughness * 6, alpha = 1 / distance */ readonly cube: GPUTexture;
-  /** 24 x radiance + brightness, 24 x direction, 24 x sun, 24 x radiance again, where the lowest eight see only what lies above the horizon; car space */ readonly lobes: GPUBuffer;
+  /** 24 x radiance + brightness, 24 x direction, 24 x sun, 24 x radiance again, where the lowest eight see only what lies above the horizon; car space */ readonly lobes: GPUBuffer; /** the same for the car of the opponent: the world around the own car, turned into his space, with the sun where he drives */ private his: { uniform: GPUBuffer; lobes: GPUBuffer; group: GPUBindGroup } | null = null;
   /** the cabin seen from its middle, level = roughness * 7.5 - .6, alpha = window */ readonly pano: GPUTexture;
   /** the world mirrored at the plane of the road, half size, alpha = 1 / distance */ mirror!: GPUTexture;
   /** 0 = no mirror (weak graphics cards) */ readonly options = { mirror: true, cube: true, pano: true, mirrorScale: .5, free: FREE, /** plants get simpler this many times nearer than in the main picture */ lodMirror: 4, lodCube: 2 };
@@ -70,6 +71,7 @@ export class Probes {
     this.cubeGroups.push(group(0, rawCube, level(this.cube, 0, 'cube'), level(this.chain, 0, '2d-array'), rawArray)); for (let m = 1; m < LEVELS; m++) this.cubeGroups.push(group(0, rawCube, rawCube, level(this.chain, m, '2d-array'), level(this.chain, m - 1, '2d-array'))); for (let m = 1; m < LEVELS; m++) this.cubeGroups.push(group(m, chainCube, rawCube, level(this.cube, m, '2d-array'), rawArray));
     // ---- light for the cabin
     this.lobeLayout = layoutOf(R.gpu, 'lobes', [uni(0, false, C), tex(1, 'float', '2d-array', C), rw(2)]); comp('gather', lm, this.lobeLayout); this.lobeUni = d.createBuffer({ size: this.lobeData.byteLength, usage: 72 }); this.lobeGroup = d.createBindGroup({ layout: this.lobeLayout, entries: [{ binding: 0, resource: { buffer: this.lobeUni } }, { binding: 1, resource: this.chain.createView({ dimension: '2d-array', baseMipLevel: 1, mipLevelCount: 3 }) }, { binding: 2, resource: { buffer: this.lobes } }] });
+    if (TWO) { const lobes = d.createBuffer({ size: 96 * 16, usage: GPUBufferUsage.STORAGE, label: 'lobes of the opponent' }), uniform = d.createBuffer({ size: this.lobeData.byteLength, usage: 72 }); this.his = { uniform, lobes, group: d.createBindGroup({ layout: this.lobeLayout, entries: [{ binding: 0, resource: { buffer: uniform } }, { binding: 1, resource: this.chain.createView({ dimension: '2d-array', baseMipLevel: 1, mipLevelCount: 3 }) }, { binding: 2, resource: { buffer: lobes } }] }) }; }
     this.lobeData.set([1, 0, EYES.length, 0]); EYES.forEach((e, k) => this.lobeData.set([...e, 0], 4 + k * 4));
     this.panoLayout = layoutOf(R.gpu, 'pano', [uni(3, false, C), tex(4, 'float', '2d-array', C), tex(5, 'float', '2d', C), sto(6, C), tex(7, 'float', 'cube', C), tex(8, 'float', '2d', C), stoTex(9, '2d')]); for (const n of ['relight', 'pano_shrink', 'pano_blur']) comp(n, lm, this.panoLayout); this.panoUni = Array.from({ length: PANO_LEVELS }, () => d.createBuffer({ size: 24 * 4 + TAPS * 16, usage: 72 }));
     const pt = 2 * Math.PI / PANO_W * Math.PI / PANO_H; for (let m = 1; m < PANO_LEVELS; m++) d.queue.writeBuffer(this.panoUni[m], 24 * 4, lobeTaps(Math.min(1, (m + .6) / 7.5), pt)); this.standIn();
@@ -94,7 +96,7 @@ export class Probes {
   }
 
   async load(loader: Loader) {
-    const R = this.R, d = R.gpu.device; (R as { car?: { setLight?(c: GPUTexture, l: GPUBuffer, p: GPUTexture): void } }).car?.setLight?.(this.cube, this.lobes, this.pano);
+    const R = this.R, d = R.gpu.device; (R as { car?: { setLight?(c: GPUTexture, l: GPUBuffer, p: GPUTexture, his?: GPUBuffer): void } }).car?.setLight?.(this.cube, this.lobes, this.pano, this.his?.lobes);
     const p = await loader.pack('car/pano.pack').catch(() => null); if (!p) { console.warn('no picture of the cabin yet, reflections inside use a stand-in'); return; }
     const [n, h, w] = p.shape('lobes'), a = await p.get<Uint8Array>('lobes'), mask = await p.get<Uint8Array>('mask'), tint = await p.get<Uint8Array>('tint'), t = new Uint8Array(w * h * 24), c = new Uint8Array(w * h * 4), k = w * h;
     for (let i = 0; i < n; i++) { const o = (i >> 2) * k * 4 + (i & 3), s = i * k; for (let q = 0; q < k; q++) t[o + q * 4] = a[s + q]; } for (let q = 0; q < k; q++) { c[q * 4] = tint[q * 3]; c[q * 4 + 1] = tint[q * 3 + 1]; c[q * 4 + 2] = tint[q * 3 + 2]; c[q * 4 + 3] = mask[q]; }
@@ -107,7 +109,8 @@ export class Probes {
     this.centre = now; const best = () => { const f = this.wait.indexOf(Math.max(...this.wait)); this.wait[f] = 0; return f; }; this.drawn = []; if (this.options.cube) { if (!jump) HURRY.forEach((h, f) => this.wait[f] += h); this.drawn.push(best()); if (this.shot.some(s => !s[3])) this.drawn.push(best()); }
     this.drawn.forEach((f, k) => { this.shot[f] = [...now, 1]; const [r, u, w] = FACES[f], v = this.faces[k]; v.data.reset(); v.data.set([...r, 0, ...u, 0, -w[0], -w[1], -w[2], 0, ...now, 1], { tanX: 1, tanY: 1, near: NEAR }, CUBE, CUBE, 0, 0, 2, i.lodScale * this.options.lodCube); R.writeView(v.slot); });
     const f = this.cubeData, share = jump ? 1 : 1 - Math.exp(-Math.max(i.dt, 1 / 240) / .035); this.shot.forEach((s, k) => f.set([now[0] - s[0], now[1] - s[1], now[2] - s[2], s[3]], k * 4)); f.set(was && !jump ? [now[0] - was[0], now[1] - was[1], now[2] - was[2], share] : [0, 0, 0, 1], 24); q.writeBuffer(this.cubeUni[0], 0, f); this.before = [...now];
-    this.lobeData[0] = jump ? 1 : 1 - Math.exp(-Math.max(i.dt, 1 / 240) / .03); q.writeBuffer(this.lobeUni, 0, this.lobeData); this.resize(); this.mirrored = this.options.mirror && this.reflect(i); R.main.around = this.mirrored ? this.around : this.aroundCube;
+    this.lobeData[0] = jump ? 1 : 1 - Math.exp(-Math.max(i.dt, 1 / 240) / .03); q.writeBuffer(this.lobeUni, 0, this.lobeData);
+    if (this.his && R.his) { const u = this.lobeData.slice(), c = R.his.car, open = (x: number, y: number) => .15 + R.ambient.openAt(x, y); if (i.rival!.jumped) u[0] = 1; u[3] = Math.min(Math.max(open(c[12], c[13]) / open(i.car[12], i.car[13]), .5), 2) - 1; q.writeBuffer(this.his.uniform, 0, u); } this.resize(); this.mirrored = this.options.mirror && this.reflect(i); R.main.around = this.mirrored ? this.around : this.aroundCube;
   }
 
   private resize() {
@@ -136,7 +139,7 @@ export class Probes {
     this.drawn.forEach((f, k) => { const v = this.faces[k]; R.encodeView(enc, v, this.faceColor.createView(), this.faceDepth.createView()); this.finish(enc, this.facePipe, this.faceGroup, this.raw.createView({ dimension: '2d', baseArrayLayer: f, arrayLayerCount: 1 }), v, 'cube fog'); });
     const split = !!(this.options as any).split; let c = enc.beginComputePass({ label: 'cube light', timestampWrites: R.timer.pass('cube light') }), last = ''; const run = (name: string, g: GPUBindGroup, x: number, y: number, z = 1) => { if (split && name !== last) { c.end(); c = enc.beginComputePass({ timestampWrites: R.timer.pass(last = name) }); c.setBindGroup(0, R.group, off); } c.setPipeline(this.pipes[name]); c.setBindGroup(1, g); c.dispatchWorkgroups(x, y, z); }; c.setBindGroup(0, R.group, off); const s = (m: number) => Math.max(1, (CUBE >> m) >> 3);
     if (this.options.cube) { run('resolve', this.cubeGroups[0], s(0), s(0), 6); for (let m = 1; m < LEVELS; m++) run('shrink', this.cubeGroups[m], s(m), s(m), 6); for (let m = 1; m < LEVELS; m++) run('prefilter', this.cubeGroups[LEVELS - 1 + m], s(m), s(m), 6); }
-    run('gather', this.lobeGroup, 32, 1); c.end(); if (this.options.cube) enc.copyTextureToTexture({ texture: this.chain }, { texture: this.cube }, [CUBE, CUBE, 6]);
+    run('gather', this.lobeGroup, 32, 1); if (this.his && R.his && R.rival) { c.setBindGroup(0, R.rival, off); run('gather', this.his.group, 32, 1); c.setBindGroup(0, R.group, off); } c.end(); if (this.options.cube) enc.copyTextureToTexture({ texture: this.chain }, { texture: this.cube }, [CUBE, CUBE, 6]);
     if (this.options.pano && i.cockpit) {
       const p = enc.beginComputePass({ label: 'cabin panorama', timestampWrites: R.timer.pass('cabin panorama') }), go = (name: string, g: GPUBindGroup, m: number) => { p.setPipeline(this.pipes[name]); p.setBindGroup(1, g); p.dispatchWorkgroups(Math.max(1, (PANO_W >> m) >> 3), Math.max(1, (PANO_H >> m) >> 3)); }; p.setBindGroup(0, R.group, off);
       go('relight', this.panoGroups[0], 0); for (let m = 1; m < PANO_LEVELS; m++) go('pano_shrink', this.panoGroups[m], m); for (let m = 1; m < PANO_LEVELS; m++) go('pano_blur', this.panoGroups[PANO_LEVELS - 1 + m], m); p.end(); enc.copyTextureToTexture({ texture: this.panoChain }, { texture: this.pano }, [PANO_W, PANO_H]);

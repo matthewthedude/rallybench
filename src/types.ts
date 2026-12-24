@@ -128,6 +128,8 @@ export interface RunResult { time: number; splits: number[]; penalties: number; 
 /** What the interface shows; passed every frame. */
 export interface HudState {
   phase: Phase;
+  /** only in an online race: the player has opened the menu, the race goes on */
+  held?: boolean;
   /** 3, 2, 1, 0 = go; only in the countdown */
   countdown: number;
   time: number;

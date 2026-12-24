@@ -1,7 +1,7 @@
 # Putting the game on the web
 
 The game is a folder of files: `npm run build` makes `dist/` (about 220 MB in 150 files, none larger than 17 MB). Any web server with HTTPS can deliver it, also from a sub-folder.
-Only the world board of times needs more: one small function and a database (`functions/`, `schema.sql`). Without them the game runs as before and the board says that it is not available.
+Two things need more. The world board of times: one small function and a database (`functions/`, `schema.sql`); without them the game runs as before and the board says that it is not available. The [race for two](race.md): a server that keeps lines open, `tools/serve.ts` below; without it the menu does not offer the race.
 
 ## What a rush costs (December 2026)
 
@@ -68,8 +68,9 @@ Without the board the folder can also be dropped into the dashboard by hand (at 
 * The cache in front must keep `/assets/*` and `/code/*`, else every visitor pulls 220 MB from your server. Cloudflare knows the `.pack` files only after *Caching > Cache Rules*: these two folders "Eligible for cache". The program says itself what may be kept and for how long.
 * Cloudflare may limit a site on the small plans that sends mostly large files through its cache instead of a product made for them, such as Pages ([terms](https://www.cloudflare.com/service-specific-terms-application-services/)). For a rush Pages is the safe way.
 * The number of people online comes from this server only (`/api/online`, in memory, two short calls a minute for every open page). At Cloudflare Pages the menu goes without: there every sign of life would be a paid call and a written row.
+* The race for two needs this server as well: two players find each other over WebSockets at `/api/race`. The proxy in front must let them pass (Caddy and Cloudflare do it by themselves, nginx wants `proxy_http_version 1.1` and the headers `Upgrade` and `Connection`) and must not cut a line that is silent for less than a minute. Most races go straight from browser to browser, then the line carries next to nothing; a race that has to go over the server needs about 45 kB a second for the two together, in and out.
 * Every run is driven again before it counts, in worker threads (`--workers 5`). At most 200 runs wait; what does not fit is sent later by the game.
-* Once a minute it prints requests, MB, runs and errors, never an address. The secret for the brake is made up at the first start and lies next to the database.
+* Once a minute it prints requests, MB, runs, races and errors, never an address. The secret for the brake is made up at the first start and lies next to the database.
 
 ## Every release
 

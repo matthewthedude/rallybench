@@ -5,7 +5,7 @@ struct FxFrame {
   along: vec2f, back: f32, gain: f32,   // direction of the road at the car; seconds between the two pictures; exposure time / that
   size: vec4f,                          // picture: width, height, 1 / width, 1 / height
   inner: vec4f,                         // depth of the world: width, height; near plane of the world, of the bonnet
-  carVel: vec3f, tail: f32,             // velocity of the car, tail lamps
+  carVel: vec3f, tail: f32,             // velocity of the car; heading in which its mist lies, rad
   births: vec4u,                        // drops: births in this picture, place of the first one in the ring, first living one, number of those
   puffs: vec4u,                         // mist: the same
   jobs: vec4u,                          // jobs for drops, for mist, first job for mist, clouds after a blow
@@ -13,8 +13,7 @@ struct FxFrame {
   lens: vec4f,                          // radius of the opening of the lens, 1 / distance where it is sharp, log2 of the distance of the car, light of the flame at the exhaust
   flame: vec4f,                         // its length, which shape, strength; how much detail there may be, 0 .. 1
   veil: vec4f,                          // mist behind the car that shows no parcels: area per metre of its way, bend of the way, speed, how far it reaches
-  steam: vec4f,                         // out of the engine: seconds since the leak began, its size, how long a parcel can be seen, turning of the car, rad/s
-  steam2: vec4f,                        // where it leaks across the car, m; 1 = the bonnet is gone; 1 = seen from the seat; parcels now
+  steam: vec4f,                         // the small picture of the steam: width, height, how many pixels of the picture lie side by side in one of its own; its finest size that is in use
 }
 @group(1) @binding(0) var<uniform> X: FxFrame;
 

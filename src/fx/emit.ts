@@ -2,9 +2,10 @@
  * What leaves the wheels in the time between two pictures: a short list of jobs for the graphics card, which makes the single drops out of them.
  * Works in fixed steps of time and takes all chance from the clock of the car, so a replay throws the same water as the drive.
  */
-import type { FrameInput } from '../render/parts';
-import { CAR } from '../physics/params';
-import { surfacePoint, Track } from '../world/track';
+import type { FrameInput } from '../render/parts.ts';
+import type { CarState } from '../types.ts';
+import { CAR } from '../physics/params.ts';
+import { surfacePoint, Track } from '../world/track.ts';
 
 export const TICK = 1 / 240, JOB = 24, DROP_JOBS = 640, PUFF_JOBS = 320;
 /** What a job makes. 1 – 5 drops: off the tread, beside the tyre, out of puddles, beside the bonnet, in front of a sliding wheel. 6 and 8 solid bits: dirt, leaves. From 10 on mist: behind the wheels, off the sheets, off the water beside the bonnet, tyre steam, exhaust, dark puff. */
@@ -29,8 +30,12 @@ export class Emitter {
   dropJobs = 0; puffJobs = 0; drops = 0; puffs = 0; /** clock of the car */ now = 0; /** true: the clock has jumped, everything in the air is gone */ fresh = true;
   /** wheels at the moments of the last seconds; which of them are new (first, number); pieces of sheets to draw */
   readonly slots = new Float32Array(SLOTS * SLOT); fresh0 = 0; fresh1 = 0; readonly strips = new Uint32Array(STRIPS); stripCount = 0; private moment = 0;
-  private a = new Float64Array(SNAP); private b = new Float64Array(SNAP); private last = NaN; private sd = [0, 0, 0, 0].map(() => ({ s: NaN, d: 0 })); private ground = surfacePoint(); private n = { x: 0, y: 0, z: 1 }; private film = 1; private haze = 0; /** fine mist that all wheels make now, m2 per second */ veil = 0; /** how many drops of the full number there may be, 0 .. 1: each one stands for more water then */ room = 1; private way = [0, 0, 0, 0];
+  private a = new Float64Array(SNAP); private b = new Float64Array(SNAP); private last = NaN; private sd = [0, 0, 0, 0].map(() => ({ s: NaN, d: 0 })); private ground = surfacePoint(); private n = { x: 0, y: 0, z: 1 }; private film = 1; private haze = 0; /** fine mist that all wheels make now, m2 per second */ veil = 0; /** velocity (x, y) and turning speed of the car that has made the mist behind it */ private wake = [0, 0, 0]; /** how many drops of the full number there may be, 0 .. 1: each one stands for more water then */ room = 1; private way = [0, 0, 0, 0];
 
+  private salt: number;
+
+  /** salt: another one for every car, or two cars side by side would throw the same drops */
+  constructor(salt = 0) { this.salt = salt; }
   reset() { this.last = NaN; for (const q of this.sd) q.s = NaN; }
 
   /** The four wheels as they are now. */
@@ -45,14 +50,22 @@ export class Emitter {
     o[CARV] = c.vx; o[CARV + 1] = c.vy; o[CARV + 2] = c.vz; for (let k = 0; k < 3; k++) { o[TIP + k] = m[k] * MOUTH[0] + m[4 + k] * MOUTH[1] + m[8 + k] * MOUTH[2] + m[12 + k]; o[TIP + 3 + k] = m[k] * TAIL[0] + m[4 + k] * TAIL[1] + m[8 + k] * TAIL[2] + m[12 + k]; o[TIP + 6 + k] = m[4 + k]; } return v;
   }
 
-  /** Fills the jobs of this picture. */
-  step(i: FrameInput) {
-    this.dropJobs = this.puffJobs = this.drops = this.puffs = 0; this.fresh0 = this.fresh1 = this.moment; const c = i.state; if (!c) return; const t = this.now = c.t; this.fresh = false;
-    if (!(t >= this.last && t - this.last < .4)) { this.fresh = true; for (const q of this.sd) q.s = NaN; this.look(i, this.a); this.last = t; this.dry(t); return; }
-    if (t === this.last) return; this.look(i, this.b); const a = this.a, b = this.b, span = t - this.last; if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 25) { this.fresh = true; a.set(b); this.last = t; this.dry(t); return; }
+  /** Fills the jobs of this picture. t: the clock, that of the car if there is only one. */
+  step(i: FrameInput, t = i.state?.t ?? 0) {
+    this.dropJobs = this.puffJobs = this.drops = this.puffs = 0; this.fresh0 = this.fresh1 = this.moment; const c = i.state; if (!c) return; this.now = t; this.fresh = false;
+    if (!(t >= this.last && t - this.last < .4)) { this.fresh = true; for (const q of this.sd) q.s = NaN; this.look(i, this.a); this.last = t; this.dry(t); this.trail(c, 1e9); return; }
+    if (t === this.last) return; this.look(i, this.b); const a = this.a, b = this.b, span = t - this.last; if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 25) { this.fresh = true; a.set(b); this.last = t; this.dry(t); this.trail(c, 1e9); return; }
     this.film = .55 + .45 * clamp(i.rain * 1.6); const k1 = Math.floor(t / TICK), k0 = Math.floor(this.last / TICK);
     for (let k = k0 + 1; k <= k1; k++) { const e = (k * TICK - this.last) / span, e0 = e - TICK / span; for (let w = 0; w < 4; w++) { if (k > k1 - 24) this.wheel(k, w, Math.max(e0, 0), e, a, b); if (!(k & 1)) this.slot((k / 2 % MOMENTS) * 4 + w, w, k * TICK, e, a, b); } if (!(k & 1)) this.moment = k / 2; if (k > k1 - 24) this.car(k, i, Math.max(e0, 0), e, a, b); this.veil += (this.haze - this.veil) * TICK / .22; this.haze = 0; }
-    this.fresh1 = this.moment; for (let w = 0; w < 4; w++) this.slot(MOMENTS * 4 + w, w, t, 1, a, b); this.sheets(t); this.last = t; this.a = b; this.b = a;
+    this.fresh1 = this.moment; for (let w = 0; w < 4; w++) this.slot(MOMENTS * 4 + w, w, t, 1, a, b); this.sheets(t); this.last = t; this.a = b; this.b = a; this.trail(c, span);
+  }
+
+  /** What hangs behind a car stays where the car has made it, and only tyres can lead this wake to another place: 16 m/s² and 8 rad/s². A blow stops the car at once, but it neither presses its mist together nor throws it in front of the car. */
+  private trail(c: CarState, dt: number) { const q = this.wake, x = c.vx - q[0], y = c.vy - q[1], k = Math.min(1, 16 * dt / Math.max(Math.hypot(x, y), 1e-9)); q[0] += x * k; q[1] += y * k; q[2] += clamp(c.yawRate - q[2], -8 * dt, 8 * dt); }
+  /** The mist behind the car as one soft body: the heading in which it lies from the car, rad; area per metre of the way, bend of the way, speed, how far it reaches. fx, fy = where the nose points: the mist of a slow car is behind its tail, however it slides. */
+  soft(fx: number, fy: number): [number, number, number, number, number] {
+    const [vx, vy, yaw] = this.wake, v = Math.hypot(vx, vy), u = clamp((v - 1.5) / 2.5), on = u * u * (3 - 2 * u), a = on / Math.max(v, .01), b = (1 - on) / Math.max(Math.hypot(fx, fy), 1e-6), x = -vx * a - fx * b, y = -vy * a - fy * b, sp = Math.max(v, 6);
+    return [Math.atan2(x, y), this.veil * Math.min(1, Math.hypot(x, y)) / sp, clamp(yaw / sp, -.05, .05), v, 1.1 + Math.min(sp * 1.1, 26)];
   }
 
   /** No water in the air. */
@@ -92,7 +105,7 @@ export class Emitter {
     const across = clamp((slipQ - 1.2) / 9), rub = clamp((slide - 1.5) / 13, 0, 1.3); if (across > 0) put(KIND.plough, 1.5 * across * wet * AMOUNT.plough, 5200 * across * wet, { water: Math.min(slipQ, 16) });
     if (rub > 0 && soft < .8) { const sx = g(3) * v - g(13) * U, sy = g(4) * v - g(14) * U, l = Math.hypot(sx, sy) || 1; put(KIND.steam, 2.6 * rub * (1 - soft) * AMOUNT.steam, 420 * Math.min(rub, 1), { fx: sx / l, fy: sy / l, spin: .30 * Math.min(l, 18), hx: g(3), hy: g(4), v: v * .38 }); }
     // dirt that sticks to the tread, much more of it beside the road and when the wheel spins or slides
-    const src = clamp(dirt + soft * 1.2) + .05 * wet; put(KIND.mud, .01, 900 * src * Math.min(1.4, .25 + speed / 26 + slide / 9) * (.55 + .9 * hash(k >> 4, w) / 4294967296)); if (soft > .25) put(KIND.leaf, .01, 26 * soft * Math.min(1, speed / 14));
+    const src = clamp(dirt + soft * 1.2) + .05 * wet; put(KIND.mud, .01, 900 * src * Math.min(1.4, .25 + speed / 26 + slide / 9) * (.55 + .9 * hash(k >> 4, w + this.salt) / 4294967296)); if (soft > .25) put(KIND.leaf, .01, 26 * soft * Math.min(1, speed / 14));
   }
 
   private gas = 0;
@@ -105,7 +118,7 @@ export class Emitter {
   }
 
   private job(kind: number, k: number, w: number, area: number, want: number, e0: number, e1: number, a: Float64Array, b: Float64Array, aim?: Aim) {
-    const wheel = w < 4, mist = kind >= 10, seed = hash(k * 4 + w, kind), n = Math.floor(want * this.room + seed / 4294967296); if (n < 1 || (mist ? this.puffJobs >= PUFF_JOBS : this.dropJobs >= DROP_JOBS)) return;
+    const wheel = w < 4, mist = kind >= 10, seed = hash(k * 4 + w, kind + this.salt), n = Math.floor(want * this.room + seed / 4294967296); if (n < 1 || (mist ? this.puffJobs >= PUFF_JOBS : this.dropJobs >= DROP_JOBS)) return;
     const f = this.f, o = (mist ? DROP_JOBS + this.puffJobs++ : this.dropJobs++) * JOB, at = (wheel ? w : 0) * W, g = (n: number, e: number) => a[at + n] + (b[at + n] - a[at + n]) * e;
     f[o] = g(0, e0); f[o + 1] = g(1, e0); f[o + 2] = g(2, e0); f[o + 3] = (k - 1) * TICK; f[o + 4] = g(0, e1); f[o + 5] = g(1, e1); f[o + 6] = g(2, e1); f[o + 7] = k * TICK;
     const fx = g(3, e1), fy = g(4, e1), l = 1 / (Math.hypot(fx, fy) || 1); f[o + 8] = fx * l; f[o + 9] = fy * l; f[o + 10] = g(5, e1); f[o + 11] = w & 1 ? 1 : -1; f[o + 12] = g(11, e1); f[o + 13] = g(12, e1); f[o + 14] = g(7, e1); f[o + 15] = area / Math.max(want * this.room, .25);

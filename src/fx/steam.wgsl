@@ -1,47 +1,135 @@
-// Part 8: steam out of the engine after a blow to the nose. One plume, narrow where it leaks out and wide above: puffs leave one after the other, follow the same air and overlap. Each one is drawn at the full size of the picture, with folds, a lit upper side and an edge that dissolves.
-// Nothing is remembered: where a puff is follows from the moment at which it came out, so a replay can run in any direction.
-@group(1) @binding(12) var foldMap: texture_2d<f32>;                       // height of the folds, their slope, whole wisps
+// Part 8: steam out of a broken engine. It leaves the openings of the bodywork (leaks.ts) as thin veils, and the air carries them: it flows around the car, warm steam rises in it, eddies fold it.
+// A veil is a net of parcels: each of STRANDS nozzles along the openings sends one out every so often. Every parcel is a piece of the veil, as long and as wide as the way to its neighbours in the net, so it is stretched, folded and torn with it and never seen as a ball.
+// Nothing is remembered from picture to picture: the way of a parcel is worked out anew from its birth, in steps that are always the same for it, with the car where it was then (Steam in steam.ts). So a replay can run in any direction.
+// Three steps for each car: steam_move (where is everything, how much steam is in each cell of a coarse grid), steam_dense (the grid as a texture), steam_light (shape of the pieces, light through the steam around, list for the drawing).
+const PARCELS = 12288u; const STRANDS = 128u; const PAST = 68; const CELLS = vec3i(32, 48, 32); const LEVELS = 6.0;
+/** Seconds that a parcel lives at most; its n-th step ends n * n * STEP seconds after its birth. */
+const LIFE = 3.0; const STEP = .0033;
+struct Pose { p: vec3f, spin: f32, v: vec3f, spare: f32, q: vec4f }
+/** One nozzle: place in an opening (car space), way out, along the opening; its share of the steam of a standing car and of a fast one; seed: metres along the opening, a number of its own for each veil. */
+struct Nozzle { p: vec3f, stand: f32, out: vec3f, drive: f32, along: vec3f, seed: f32 }
+struct Steam {
+  at: vec3f, head: f32,                 // the car now, all places here are measured from it; rows of the net sent out up to now, counted from `first`
+  air: vec3f, rate: f32,                // wind; rows per second
+  first: u32, count: u32, skip: u32, row: f32,        // number of the oldest row; parcels; every so-many-th row only; seconds between two of these
+  every: f32, late: f32, born: f32, now: f32,         // seconds between two places of the past, between the last one and now; since it began to leak; clock
+  force: f32, area: f32, seat: f32, spare1: f32,      // how much it leaks; m2 that the steam of one row covers; 1 = seen by the driver
+  ahead: vec2f, spare2: vec2f,                         // heading of the car
+  box: vec3f, cell: f32,                // the grid: its corner (right, ahead, up of the car now), volume of a cell
+  inv: vec3f, spare3: f32,              // 1 / its size
+  epoch: vec4f,                         // which openings there were: since so many seconds before now the second set, the third
+  past: array<Pose, PAST>,
+}
+/** p against K.at, r = how far it has spread by itself, area = m2 that it covers, reach = how long a piece of the veil can be, link = 1 the nozzle before it belongs to the same veil, 2 the next one, 3 both */
+struct Parcel { p: vec3f, r: f32, v: vec3f, area: f32, reach: f32, link: u32, spare: vec2f }
+struct Blob { a: vec4f, b: vec4f, c: vec4f, d: vec4f }           // as steam_draw.wgsl reads it
+@group(2) @binding(0) var<uniform> K: Steam;
+@group(2) @binding(1) var<storage, read_write> parcels: array<Parcel>;
+@group(2) @binding(2) var<storage, read_write> cells: array<atomic<u32>>;
+@group(2) @binding(3) var<storage, read_write> blobs: array<Blob>;
+@group(2) @binding(4) var<storage, read_write> draws: array<atomic<u32>>;
+@group(2) @binding(5) var top: texture_2d<f32>;                           // the upper side of the car with its dents: height, how it rises to the right, how to the front
+@group(2) @binding(6) var<storage, read> nozzles: array<Nozzle>;           // three sets of them
+@group(3) @binding(0) var denseMade: texture_storage_3d<rgba16float, write>;
+@group(3) @binding(1) var dense: texture_3d<f32>;
 
-/** Puffs per second. Every eighth one is always there, the others only where gaps would open between them. */
-const STEAM_RATE = 80.0;
-
-/** Upper side of the car at y, along the middle (car space). Behind it the air goes down slowly. */
-fn body_top(y: f32) -> f32 { return min(.94 + max(.75 - y, 0) * .62 - max(y - .75, 0) * .10, max(1.42 + min(y + 1.1, 0) * .62, .96 + (y + 1.84) * .25)); }
-/** Level vector, turned to the left. */
-fn turned(v: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return vec3f(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
-/** Way of a puff, seen from the place of the car now. Where the car was when it came out follows from its speed and turning now. The car tears it along for a moment, then it stays behind over bonnet and roof and rises. born = when it came out, gap = how far it keeps away from the body. */
-fn steam_way(start: vec3f, jet: vec3f, gap: f32, born: f32, a: f32) -> vec3f {
-  let v = X.carVel; let back = X.steam.w * a; let o = F.carX * start.x + F.carY * start.y + F.carZ * start.z; let slow = 1 / (1 + length(v.xy) / 14);
-  var p = turned(o, back) - turned(v, back * .5) * a + turned(v, back) * (.16 * (1 - exp(-a / .16))) + (F.carX * jet.x + F.carY * jet.y) * (.5 * (1 - exp(-a / .5))) + vec3f(F.wind.xy * (a * .3), (jet.z * .5 * (1 - exp(-a / .5)) + .55 * a) * slow);
-  let q = vec3f(dot(p, F.carX), dot(p, F.carY), dot(p, F.carZ)); p.z += max(body_top(q.y) + gap - q.z, 0) * (1 - smoothstep(.75, 1.05, abs(q.x))) * smoothstep(.4, .8, F.carZ.z) * mix(1, smoothstep(0, .3, a), X.steam2.y);
-  // eddies that change slowly: neighbours go nearly the same way
-  let w = F.carPos + p - vec3f(0, 0, born * .35); return p + noise3(w / 1.05 + 7.3) * (.30 * (1 - exp(-a / .8))) + noise3(w / .42 + 3.1) * (.10 * (1 - exp(-a / .35)));
+fn rot(q: vec4f, v: vec3f) -> vec3f { let t = 2 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+fn unrot(q: vec4f, v: vec3f) -> vec3f { return rot(vec4f(-q.xyz, q.w), v); }
+struct Then { p: vec3f, v: vec3f, q: vec4f, spin: f32 }
+/** The car so many seconds before now. */
+fn car_at(ago: f32) -> Then {
+  var i = 0; var f = 0.0; var T = K.late; if (ago < K.late) { f = max(ago, 0) / K.late; } else { let x = (ago - K.late) / K.every; let k = min(floor(x), f32(PAST - 3)); i = 1 + i32(k); f = min(x - k, 1); T = K.every; }
+  let a = K.past[i]; let b = K.past[i + 1]; let g = f * f; let h = f * g; let k = 3 * g - 2 * h; var o: Then;
+  o.p = a.p * (1 - k) + b.p * k - (a.v * (h - 2 * g + f) + b.v * (h - g)) * T; o.v = mix(a.v, b.v, f); o.q = normalize(mix(a.q, b.q, f)); o.spin = mix(a.spin, b.spin, f); return o;
 }
 
-struct SteamOut { @builtin(position) pos: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) c: vec4f, @location(2) @interpolate(flat) seed: vec4f, @location(3) @interpolate(flat) up: vec4f, @location(4) @interpolate(flat) k: vec4f }
-@vertex fn steam_vertex(@builtin(vertex_index) i: u32, @builtin(instance_index) j: u32) -> SteamOut {
-  var o: SteamOut; o.pos = vec4f(0, 0, -1, 1); let life = X.steam.z; let all = i32(X.steam2.w);
-  // the far ones first: seen from the front that is what came out long ago, seen from behind what comes out now
-  let number = i32(floor(X.steam.x * STEAM_RATE)) - select(i32(j), all - 1 - i32(j), dot(V.cam - F.carPos, F.carY) > 0); let born = f32(number) / STEAM_RATE; let a = max(X.steam.x - born, 0); if (number < 0 || a >= life) { return o; }
-  dice = hash_u(u32(number) * 2654435761u + 7u); let main = roll() > .25; let side = select(-1.0, 1.0, X.steam2.x > 0); let open = X.steam2.y;
-  // out from under the front edge of the bonnet, less out of the gap at its other end; without bonnet from the radiator and the engine
-  var start = mix(vec3f(X.steam2.x, 1.93, .80), vec3f(X.steam2.x * .8, 1.66, .66), open); if (!main) { start = mix(vec3f(-side * .60, 1.12, .90), vec3f(-side * .25, 1.30, .66), open); } start += vec3f(.13 * noise2(born * 1.3, 3) + .04 * gauss(), .04 * gauss(), 0);
-  let jet = vec3f(.08 * gauss() + .30 * noise2(born * .9, 11), .08 * gauss() + .25 * noise2(born * 1.1, 23), .85 + .25 * roll()); let r = (.065 + .27 * pow(a, .75)) * exp(.20 * gauss()); let gap = .02 + .6 * r + .10 * roll();
-  // how fast the plume runs here tells how many puffs it needs; at speed each one is a streak from its neighbour behind to the one in front
-  let u = max(distance(steam_way(start, jet, gap, born, a + .01), steam_way(start, jet, gap, born, max(a - .01, 0))) / (.01 + min(a, .01)), .3); let wide = u / (r * STEAM_RATE * select(.25, .75, main)); let need = smoothstep(vec3f(.30), vec3f(.65), wide * vec3f(8, 4, 2)); let tier = countTrailingZeros(u32(number) | 8u); let there = select(need[2u - min(tier, 2u)], 1.0, tier == 3u); if (there <= 0) { return o; }
-  let rate = STEAM_RATE * .125 * (1 + need.x + 2 * need.y + 4 * need.z); let reach = .55 / (rate * select(.25, .75, main)); let p = F.carPos + steam_way(start, jet, gap, born, a); let rel = p - V.cam; let s = seen(rel, vec3f(0)); let h0 = V.viewProjStill * vec4f(F.carPos + steam_way(start, jet, gap, born, max(a - reach, 0)) - V.cam, 1); let h1 = V.viewProjStill * vec4f(F.carPos + steam_way(start, jet, gap, born, a + reach) - V.cam, 1); if (!s.ok || h0.w < .08 || h1.w < .08) { return o; }
-  // it comes in puffs, for ten seconds with force, afterwards it is a thin plume. The faster it runs and the wider it is, the thinner
-  let force = smoothstep(0, .35, born + .1) * (.22 + .78 * exp(-born * born / 60)) * (.80 + .45 * noise2(born * 1.8, 5)); let above = dot(p - F.carPos, F.carZ); let seat = X.steam2.z;
-  let tau = .80 * mix(.4, 1.0, X.steam.y) * force * pow(u * r, -.6) * mix(1, .60 * mix(1, .50, smoothstep(.95, 1.3, above)), seat); let strong = (1 - exp(-1.5 * tau / (1.1 + 2 * r * rate * select(.25, .75, main) / u))) * there * smoothstep(0, .07, a) * smoothstep(.35 + .5 * r, 1.3 + r, s.now.z); if (strong < .004) { return o; }
-  let hs = X.size.xy * .5; let px = hs.x / (V.tanX * s.now.z); let half = max(r * px, 1.0); let q0 = h0.xy / h0.w; let q1 = h1.xy / h1.w; let mid = (q0 + q1) * .5; let way = (q1 - q0) * hs; let l = length(way) * .5; let e = select(vec2f(1, 0), way / max(2 * l, 1e-4), l > .01); let long = sqrt(half * half + l * l); let q = vec2f(f32(i & 1u), f32(i >> 1u)) * 2 - 1;
-  if (any(abs(mid) > 1 + vec2f(long) / hs)) { return o; } o.pos = vec4f(mid + (e * (q.x * long) + vec2f(-e.y, e.x) * (q.y * half)) / hs, .5, 1);
-  // the pattern stays upright whichever way the puff is smeared
-  o.at = e * q.x + vec2f(-e.y, e.x) * q.y; let turn = 6.2831853 * roll() + (roll() - .5) * 1.2 * a; let light = in_fog(air_light(p, rel, max(above, .1), .55) * 1.18, p); o.c = vec4f(light, strong); o.seed = vec4f(roll(), roll(), cos(turn), sin(turn)); o.up = vec4f(V.right.z, V.up.z, -V.forward.z, s.now.z); o.k = vec4f(mix(.02, 1.05, pow(a / life, 1.3)), r, a * .05, max(log2(256 * .17 / half), 0)); return o;
+/** Whirls of the air that neither gather nor thin out anything: the curl of a smooth noise. About 1 strong on average. */
+fn whirl(p: vec3f) -> vec3f {
+  let i = vec3i(floor(p)); let f = fract(p); let u = f * f * f * (f * (f * 6 - 15) + 10); let d = 30 * f * f * (f * (f - 2) + 1);
+  let a0 = corner(i); let b0 = corner(i + vec3i(1, 0, 0)); let a1 = corner(i + vec3i(0, 1, 0)); let b1 = corner(i + vec3i(1, 1, 0)); let a2 = corner(i + vec3i(0, 0, 1)); let b2 = corner(i + vec3i(1, 0, 1)); let a3 = corner(i + vec3i(0, 1, 1)); let b3 = corner(i + vec3i(1, 1, 1));
+  let x0 = mix(a0, b0, u.x); let x1 = mix(a1, b1, u.x); let x2 = mix(a2, b2, u.x); let x3 = mix(a3, b3, u.x);
+  let dx = mix(mix(b0 - a0, b1 - a1, u.y), mix(b2 - a2, b3 - a3, u.y), u.z) * d.x; let dy = mix(x1 - x0, x3 - x2, u.z) * d.y; let dz = (mix(x2, x3, u.y) - mix(x0, x1, u.y)) * d.z;
+  return vec3f(dy.z - dz.y, dz.x - dx.z, dx.y - dy.x) * .85;
 }
-@fragment fn steam_fragment(i: SteamOut) -> @location(0) vec4f {
-  let far = dot(i.at, i.at); if (far >= 1) { discard; } let turn = i.seed.zw; let u = vec2f(dot(i.at, turn), dot(i.at, vec2f(-turn.y, turn.x)));
-  // two layers of folds that move against each other: it boils
-  let A = textureSampleLevel(foldMap, wrap, u * .17 + i.seed.xy + vec2f(i.k.z, 0), i.k.w); let B = textureSampleLevel(foldMap, wrap, u * .31 + i.seed.yx - vec2f(0, i.k.z * 1.7), i.k.w + 1); let h = A.x * .62 + B.x * .38; let g0 = (A.yz - .5) * .62 + (B.yz - .5) * .38; let g = vec2f(g0.x * turn.x - g0.y * turn.y, g0.x * turn.y + g0.y * turn.x);
-  let ball = 1 - far; let deep = ball * 1.35 + (h - .5) * 1.3 + (A.w - .5) * .8 - .62 - i.k.x; if (deep <= 0) { discard; } let c = i.c.a * smoothstep(0, .85, deep) * smoothstep(0, .5 * i.k.y + .04, solid_at(i.pos.xy * X.size.zw) - i.up.w + ball * i.k.y * .4); if (c < .003) { discard; }
-  let n = normalize(vec3f(i.at * .42 - g * 2.4, .55 + ball * .4)); let top = dot(n, normalize(i.up.xyz + vec3f(0, 1e-4, 0))); return vec4f(i.c.rgb * (mix(.74, 1.34, sat(.5 + .62 * top)) * (.90 + .16 * h)) * c, c);
+
+/** The bodywork: which way its nearest side looks and how far outside of it a place is (car space). */
+fn skin(q: vec3f) -> vec4f {
+  let at = (q.xy - vec2f(-1.0, -2.2)) / vec2f(2.0, 4.48); if (any(at < vec2f(0)) || any(at > vec2f(1)) || q.z < .2) { return vec4f(0, 0, 1, 9); }
+  let h = textureSampleLevel(top, linearClamp, at, 0).xyz; if (h.x < .25) { return vec4f(0, 0, 1, 9); } let n = normalize(vec3f(-h.yz, 1)); return vec4f(n, (q.z - h.x) * n.z);
+}
+
+fn grid_at(p: vec3f) -> vec3f { return (vec3f(p.x * K.ahead.y - p.y * K.ahead.x, p.x * K.ahead.x + p.y * K.ahead.y, p.z) - K.box) * K.inv; }
+
+@compute @workgroup_size(64) fn steam_move(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= K.count) { return; } parcels[id.x].area = 0; parcels[id.x].r = 0; let strand = id.x % STRANDS; let row = f32(id.x / STRANDS * K.skip); let age = (K.head - row - fract(f32(strand) * .618034)) / K.rate; if (age <= .002 || age > K.born) { return; }
+  let c0 = car_at(age); let v0 = length(c0.v.xy); let birth = K.now - age; let kit = select(select(0u, STRANDS, age <= K.epoch.x), STRANDS * 2, age <= K.epoch.y); let N = nozzles[kit + strand]; let share = mix(N.stand, N.drive, smoothstep(3, 14, v0)); if (share <= 0) { return; } dice = hash_u((K.first + id.x / STRANDS * K.skip) * STRANDS + strand);
+  // the engine breathes: it comes in puffs of all sizes, and never evenly along an opening. All chance is a smooth noise of the time and the place, or the veil would fall apart at once
+  let s0 = N.seed; let push = .5 + .5 * noise2(birth * 1.7, s0 * 1.3) + .35 * noise2(birth * 4.3, s0 * 3.1 + 31); let puff = sq(max(push + .45 * noise2(birth * 10.5, s0 * 7 + 57), 0)) * (1 + .30 * noise2(birth * .8, 77));
+  // it gushes for the first seconds, while the water boils off that was under pressure; what the hot engine makes of the rest are wisps, and thin steam is gone sooner
+  let since = K.born - age; let gush = exp(-sq(since / 3.2)); let much = .15 + .10 * exp(-since / 25) + .75 * gush; let life = LIFE * mix(.40, 1, much) * (.72 + .28 * noise2(birth * 2.3, s0 * 2.7 + 13)) / (1 + v0 / 14); if (age >= life || puff < .01) { return; }
+  let first = exp(-since / .35); let side = cross(N.along, N.out); let jet = (N.out + N.along * (.35 * noise2(birth * 3.1, s0 * 4 + 11) + .16 * gauss()) + side * (.30 * noise2(birth * 3.7, s0 * 4 + 47) + .13 * gauss())) * ((.60 + .20 * noise2(birth * 2.6, s0 * 3 + 5) + .20 * roll()) * (.55 + .45 * K.force) * (.70 + .60 * push) * (1 + 1.6 * first)); let deep = .055; let inside = deep / max(dot(jet, N.out), .12);
+  var p = c0.p + rot(c0.q, N.p - N.out * deep); let arm = p - c0.p; var v = c0.v + vec3f(arm.y, -arm.x, 0) * c0.spin + rot(c0.q, jet);
+
+  // the way through the air
+  let heat = 1 + .28 * noise2(birth * 1.3, s0 * 2 + 91); let stirred = 1 / (1 + sq(v0 / 6)); let slip = .09 / (1 + v0 / 5); var a = 0.0; var c = c0; var i = 0.0; var spread = 0.0;
+  loop {
+    i += 1; let next = min(STEP * i * i, age); let dt = next - a; let free = smoothstep(.8, 1.5, a / inside); let q = unrot(c.q, p - c.p); let b = skin(q); let near = exp(-max(b.w, 0) / .14); let n = rot(c.q, b.xyz);
+    // the air flows around the car, close to it more slowly; behind it some of it goes along
+    var flow = K.air * smoothstep(-.3, 1.6, q.z) - c.v; flow -= n * (min(dot(flow, n), 0) * near); flow *= 1 - .5 * near; let back = -1.7 - q.y; if (back > 0) { flow *= 1 - .55 * exp(-back / 5 - sq(q.x / 1.1) - sq((q.z - .7) / .9)); }
+    // warm steam rises, less and less; it draws in the air around, so the streams grow together
+    let out = max(a - inside, 0); let rise = 1.50 * heat * (1 - exp(-out / .22)) * pow(1 + out / 1.1, -.45) * stirred; let pull = rise * .24 * exp(-a / 1.1);
+    let clock = birth + a; let w0 = K.at + p - vec3f(K.air.xy * clock, clock * .85); let wild = (1 - exp(-out / .05)) * (1 + .20 * length(flow) * (near + .35 * select(0.0, 1.0, back > 0 || q.y < .8)));
+    var eddy = whirl(w0 / .88 + vec3f(0, clock * .10, 3.7)) * .27 + whirl(w0 / .39 + vec3f(clock * .16, 9.1, 0)) * .26; if (a < 1.8) { eddy += whirl(w0 / .17 + vec3f(5.3, 0, clock * .4)) * (.24 * (1 - a / 1.8)); } if (a < .9) { eddy += whirl(w0 / .075 + vec3f(1.7, clock * .8, 0)) * (.19 * (1 - a / .9)); }
+    let want = c.v + flow + eddy * wild + vec3f(0, 0, rise) - rot(c.q, vec3f(q.x * pull, 0, 0)); let lag = slip / max(free, .02); let hold = exp(-dt / lag); p += want * dt + (v - want) * (lag * (1 - hold)); v = want + (v - want) * hold; spread += length(flow) * dt * free; a = next;
+    // not through the bodywork
+    c = car_at(age - a); if (a > inside * 1.3) { let q1 = unrot(c.q, p - c.p); let b1 = skin(q1); let gap = .02 - b1.w; if (gap > 0) { p += rot(c.q, b1.xyz) * min(gap, dt * 2.5); let n1 = rot(c.q, b1.xyz); v -= n1 * min(dot(v - c.v, n1), 0); } let low = .04 - q1.z; if (low > 0) { p.z += low; } }
+    if (a >= age) { break; }
+  }
+  let q = unrot(c.q, p - c.p); let hidden = q.y < .72 && in_body(q);
+
+  // it spreads, and dry air eats it away
+  let r = sqrt(sq(.009) + sq(.044 * pow(age, .80) + .050 * (1 - exp(-spread / 4)))); let left = 1 - age / life; let strong = K.force * much * (1 + 1.4 * first) * (1 + .10 * v0);
+  let area = select(K.area * share * strong * puff * smoothstep(0, .04, age) * left * sqrt(left) * (.35 + 1.3 * roll()), 0.0, hidden); let before = strand > 0 && abs(nozzles[kit + strand - 1].seed - s0) < .3; let after = strand < STRANDS - 1 && abs(nozzles[kit + strand + 1].seed - s0) < .3;
+  parcels[id.x] = Parcel(p, r, v, area, .07 + .05 * age + v0 * K.row, select(0u, 1u, before) | select(0u, 2u, after), vec2f(0)); if (!(area > 0)) { return; }
+  let g = grid_at(p) * vec3f(CELLS) - .5; let g0 = floor(g); let f = g - g0; let o = vec3i(g0); if (any(o < vec3i(0)) || any(o >= CELLS - 1)) { return; }
+  for (var j = 0; j < 8; j++) { let s = vec3i(j & 1, (j >> 1u) & 1, j >> 2u); let t = mix(1 - f, f, vec3f(s)); let m = o + s; atomicAdd(&cells[(m.z * CELLS.y + m.y) * CELLS.x + m.x], u32(area * t.x * t.y * t.z * 1.6777216e7)); }
+}
+
+/** Share of the light that a metre of the steam swallows, per cell; the grid is empty again afterwards. */
+@compute @workgroup_size(4, 4, 4) fn steam_dense(@builtin(global_invocation_id) id: vec3u) {
+  let m = vec3i(id); let n = atomicExchange(&cells[(m.z * CELLS.y + m.y) * CELLS.x + m.x], 0u); let edge = any(m == vec3i(0)) || any(m == CELLS - 1); textureStore(denseMade, m, vec4f(select(f32(n) / 1.6777216e7 / K.cell, 0.0, edge), 0, 0, 0));
+}
+
+fn steam_there(p: vec3f) -> f32 { return textureSampleLevel(dense, linearClamp, grid_at(p), 0).r; }
+/** Optical depth of the steam from p on in the direction d. */
+fn steam_to(p: vec3f, d: vec3f) -> f32 { return steam_there(p + d * .11) * .20 + steam_there(p + d * .32) * .24 + steam_there(p + d * .62) * .36 + steam_there(p + d * 1.10) * .60; }
+
+/** How far a piece reaches from its middle, against its half width; the same in steam_draw.wgsl. */
+const REACH = 2.2;
+/** From a parcel to its neighbours in the net, n = 1 beside it, STRANDS = before and after it. */
+fn thread(i: u32, p: vec3f, n: u32, back: bool, forth: bool) -> vec3f {
+  var a = p; var b = p; var k = 0.0; if (back && i >= n) { let m = parcels[i - n]; if (m.r > 0) { a = m.p; k += 1; } } if (forth && i + n < K.count) { let m = parcels[i + n]; if (m.r > 0) { b = m.p; k += 1; } } return (b - a) / max(k, 1);
+}
+/** A way in the world on the picture: half widths of it. */
+fn flat_way(t: vec3f, now: vec4f) -> vec2f { let f = dot(t, V.forward); return vec2f(dot(t, V.right) / V.tanX - now.x * f, dot(t, V.up) / V.tanY - now.y * f) / now.z; }
+
+@compute @workgroup_size(64) fn steam_light(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= K.count) { return; } let m = parcels[id.x]; if (!(m.area > 0)) { return; } let p = K.at + m.p; let rel = p - V.cam; let s = seen(rel, m.v); if (!s.ok) { return; }
+  let here = steam_there(m.p); let area = m.area * (here + .02) / (here + .16);                                  // a lonely wisp dissolves sooner than the middle of a cloud
+  // its piece of the veil: half the way to the neighbours on every side, and what it has spread by itself; drawn out by its movement during the exposure
+  var t0 = thread(id.x, m.p, STRANDS, true, true) * .5; var t1 = thread(id.x, m.p, 1u, (m.link & 1u) != 0, (m.link & 2u) != 0) * .5; t0 *= min(1, m.reach / max(length(t0), 1e-4)); t1 *= min(1, m.reach / max(length(t1), 1e-4));
+  let half0 = X.steam.xy * .5; let a0 = flat_way(t0, s.now) * half0; let a1 = flat_way(t1, s.now) * half0; let a2 = (s.now.xy - s.old.xy) * half0 * .2887; let mid = (s.now.xy + s.old.xy) * .5; let round = m.r * half0.x / (V.tanX * s.now.z);
+  let xx = sq(round) + a0.x * a0.x + a1.x * a1.x + a2.x * a2.x; let yy = sq(round) + a0.y * a0.y + a1.y * a1.y + a2.y * a2.y; let xy = a0.x * a0.y + a1.x * a1.y + a2.x * a2.y; let half1 = (xx - yy) * .5; let far = sqrt(half1 * half1 + xy * xy); let most = (xx + yy) * .5 + far; let least = max((xx + yy) * .5 - far, 0);
+  let e = normalize(select(vec2f(xy, far - half1), vec2f(half1 + far, xy), half1 >= 0) + vec2f(1e-9, 0));
+  // into the small picture in which it is one or two pixels wide
+  let level = clamp(floor(.5 * log2(max(least, 1e-6)) - .07), X.steam.w, min(X.steam.w + 2, LEVELS - 1)); let scale = exp2(-level); let hs = half0 * scale; let small = max(sqrt(least) * scale, .75); let long = max(sqrt(most) * scale, .75); if (any(abs(mid) > 1 + (long * REACH + 1) / hs)) { return; }
+  let px = hs.x / (V.tanX * s.now.z); let near = smoothstep(.15 + m.r, .75 + 2 * m.r, s.now.z) * (1 - .5 * K.seat); let tau = area * near * px * px * 3 / (3.14159265 * REACH * REACH * small * long); if (tau < .001) { return; }
+
+  // light from the six sides, each through the steam that lies there; the sun; the lamps
+  let dir = normalize(rel); let off = p - F.carPos; let amb = ambient_fetch(F.carSD + vec2f(dot(off.xy, X.along), dot(off.xy, vec2f(X.along.y, -X.along.x))), max(off.z, .2));
+  let sides = vec4f(steam_to(m.p, vec3f(1, 0, 0)), steam_to(m.p, vec3f(-1, 0, 0)), steam_to(m.p, vec3f(0, 1, 0)), steam_to(m.p, vec3f(0, -1, 0))); let z = vec2f(steam_to(m.p, vec3f(0, 0, 1)), steam_to(m.p, vec3f(0, 0, -1)));
+  let a = exp(-.9 * sides); let b = exp(-.9 * z); let open = dot(a, vec4f(1)) + b.x + b.y; let deep = open / 6;
+  var c = (amb.xp * a.x + amb.xn * a.y + amb.yp * a.z + amb.yn * a.w + amb.zp * b.x + amb.zn * b.y) / max(open, 1e-3) * (.78 + .58 * sqrt(deep)); c = c * .80 + ambient_eval(amb, dir) * (.24 * (1 - exp(-1 / max(here, .3))));
+  if (F.sun > 0) { let cs = dot(dir, F.sunDir); let o = steam_to(m.p, F.sunDir); c += F.sunColor * (F.sun * sun_visible_vertex(rel) * (phase(cs, .55) * .50 * exp(-o) + phase(cs, .15) * .72 * exp(-.45 * o) + .06 * exp(-.18 * o))); }
+  c = (c + lamps_in_air(p, dir, .55)) * vec3f(.985, .99, 1.0); let l = u32(level - X.steam.w); let n = atomicAdd(&draws[l * 4u + 1u], 1u); blobs[l * PARCELS + n] = Blob(vec4f(mid, log2(s.now.z) - X.lens.z, m.r / s.now.z * 1.4427), vec4f(e * long, vec2f(-e.y, e.x) * small) / vec4f(hs, hs), vec4f(in_fog(c, p), tau), vec4f(dot(m.v, V.right), dot(m.v, V.up), 0, 0));
 }

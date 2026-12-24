@@ -12,6 +12,12 @@ struct Frame {
   wind: vec3f, frame: u32,              // wind at the plants, m/s; frame counter
   carSD: vec2f, speed: f32, dt: f32,
   lamps: vec4f,                         // head lamps, lamp pod, brake lamps, tail lamps: 0..1
+  // online race (src/render/two.ts): the other car, 0 everywhere else
+  otherPos: vec3f, other: f32,          // its place; how clearly it can be seen, 0..1
+  otherX: vec3f, his: f32,              // 1 = these are the numbers for drawing the car of the opponent: "the car" is his, "the other" the own one
+  otherY: vec3f, spareY: f32,
+  otherZ: vec3f, spareZ: f32,
+  otherLamps: vec4f,
 }
 
 struct View {

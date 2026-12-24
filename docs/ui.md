@@ -1,6 +1,6 @@
 # Interface
 
-`src/ui/`: loading screen, menu, entry form, settings, instruments, pause, time card, best times, error pages, the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)) and the number of people online ([below](#how-many-are-online)). 190 kB of source including the typeface, plus `public/assets/ui/still.avif` (95 kB).
+`src/ui/`: loading screen, menu, entry form, settings, instruments, pause, time card, best times, the pages of the [race for two](race.md), error pages, the page for phones and the display on the steering wheel. DOM + CSS on top of the canvas, no framework, nothing from the network except the table of the world ([scores.md](scores.md)) and the number of people online ([below](#how-many-are-online)); what the race for two needs comes from the game. 190 kB of source including the typeface, plus `public/assets/ui/still.avif` (95 kB).
 
 ## Use
 
@@ -27,6 +27,20 @@ if (dash.draw(car, hud)) upload(dash.canvas);
 * Penalties are explained when `hud.penalties` grows: "Back on the road" when the car stands, "Corner cut" below the clock when it drives on.
 * `result.time` contains the penalties, `hud.time` and `splits[].time` do not.
 
+## The race for two
+
+`new UI(…, { race: desk })` makes the interface of a race page; `RaceDesk` (`race.ts`) is all that it knows of the race: who is there, his name, how far he has loaded, times, and what can be asked for (`ready`, `lobby`, `leave`). `on.friend` is what *Race a friend* in the menu does; the entry is only there when the server has rooms.
+
+| Page | |
+| --- | --- |
+| loading | the map has a lane for each of the two, with their numbers. While nobody else is there: *Copy link* (`Enter`) |
+| room | the start list on paper: numbers, names, *Ready* as a stamp, the room's code, ping, whether the cars can touch. The cursor stands on *Copy link* while one is alone, then on *Ready*. A name of 16 wide letters is set smaller until it fits (`named()` in `race.ts`), it is never cut off |
+| drive | below the clock: the gap, who is ahead, his penalties, and a line when something is wrong with the connection. On the map he is the light dot |
+| `Esc` | *Still racing*: the race does not wait, so the instruments stay and the list is short |
+| result | both time cards on one sheet. While he still drives his column fills in split by split |
+
+Own things are yellow, his are the colour of paper: lane, dot, disc with the number.
+
 ## How many are online
 
 Menu and pause say under the title, in low windows in the corner, how many have the game open right now. `src/net/online.ts` tells the server every 30 s that this page can still be seen and gets the number back; a page that is hidden or closed says goodbye, and after 75 s without a sign the server forgets it. What is sent is a random number of this one visit, nothing else. `tools/online.ts` counts, in memory: in `npm run dev`, `npm run preview` and `tools/serve.ts`, not at Cloudflare Pages. Without an answer there is no line, and after a 404 nobody asks again. Tests and browsers that are steered by a program are not counted. Test: `node test/online.test.ts`.
@@ -35,7 +49,8 @@ Menu and pause say under the title, in low windows in the corner, how many have 
 
 * The first "Start stage" opens the entry form: a name for the time card (2 to 16 Latin letters or figures, an empty field takes "Driver 4821") and the step that the author asks for, a link to the own page on X. Nothing is checked: whoever comes back, or waits six seconds, is entered. It is never shown again; the name can be changed under *Driver*.
 * `author.ts` holds name, links and logo. `ask: false` leaves only the name in the form. No script and no picture comes from X.
-* Who made it stands on every screen (`madeBy()`, the last child of `.ui`): in the corner, during the drive above the rev bar, also when H hides the instruments. A new page must leave the corner at the bottom right free, or move `.made`.
+* Who made it stands on every screen (`madeBy()`, the last child of `.ui`): in the corner, during the drive above the rev bar, also when H hides the instruments. A new page must leave the corner at the bottom right free, or move `.made`. The name leads to the author's page and nowhere else.
+* In the menu *Credits* is a small word in the row of the key hints and full screen a sign in the upper right corner, so that the list keeps what one drives with. With keys the way goes from the last entry down to the credits, to the author, to the sign, and back to the first entry.
 * On the form all letters go into the name, none reaches the game. A gamepad turns a wheel of letters: up and down, A next, X delete, B done.
 * `index.html` asks `device.ts` first: phones and tablets get `handheld.ts` (30 kB with the letters, 97 kB for the picture) and nothing of the game. Laptops with a touch screen, Chromebooks and Macs get the game; `?pc=1` does it everywhere. Browsers without `navigator.gpu` get `nogpu.ts`: the interface with the page of `ui.unsupported()`, without the game, whose modules cannot even be loaded there.
 
@@ -46,6 +61,7 @@ Menu and pause say under the title, in low windows in the corner, how many have 
 | `ui.ts` | class `UI`: pages, keyboard, gamepad, scale |
 | `entry.ts`, `letters.ts`, `driver.ts`, `author.ts` | entry form, the name field, what is stored about the driver, who made it |
 | `times.ts` | best times: the world and this computer |
+| `race.ts` | race for two: start list, the friend on the loading screen, line under the clock, result |
 | `handheld.ts`, `handheld.css`, `device.ts` | the page for phones and tablets, and who gets it |
 | `nogpu.ts` | the page for browsers without WebGPU |
 | `pages.ts`, `widgets.ts` | the pages; lists, rows of settings, key caps |
@@ -94,5 +110,5 @@ python src/ui/build/still.py FRAME.png public/assets/ui/still.avif 50           
 ## Test
 
 * `test/ui.html?screen=menu` shows every page with invented data, without the game; the parameters are listed in the file. `&bg=` puts any picture behind it. It keeps its data in the session storage, away from the best times of the game.
-* `node test/ui_keys.ts [folder for pictures]` goes through all pages with the keyboard only, then with a pretended gamepad and with the mouse, and checks 96 steps, entry form and best times among them. Both need the dev server.
+* `node test/ui_keys.ts [folder for pictures]` goes through all pages with the keyboard only, then with a pretended gamepad and with the mouse, and checks 143 steps, entry form, best times and the pages of the race among them, in a quarter of a minute (`only=menu,race`: some parts). Both need the dev server.
 * `node test/scores.test.ts`: the leaderboard, without a browser.

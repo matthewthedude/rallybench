@@ -55,7 +55,7 @@
 .still img { width: 100%; height: 100%; display: block; transform-origin: 45.6% 69%; animation: drift 80s linear both; }
 @keyframes drift { to { transform: scale(1.1); } }
 .load::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(11, 14, 13, .62), rgba(11, 14, 13, .2) 30%, rgba(11, 14, 13, .3) 46%, var(--dark) 75%), linear-gradient(90deg, rgba(11, 14, 13, .5), rgba(11, 14, 13, 0) 40%, rgba(11, 14, 13, 0) 66%, rgba(11, 14, 13, .45)); }
-.load > header, .load > .bigmap, .load > .state, .load > .hints { position: absolute; z-index: 2; }
+.load > :is(header, .bigmap, .state, .hints) { position: absolute; z-index: 2; }
 .load > header { left: .7rem; top: .62rem; }
 .load .sub { margin: .17rem 0 0 .02rem; }
 .bigmap { left: 50%; top: 53%; transform: translate(-50%, -50%); }
@@ -86,6 +86,32 @@
 .detail { font-size: .2rem; color: var(--dim); }
 .detail:empty { display: none; }
 .load > .hints { right: .7rem; top: .99rem; }
+/* two players load at the same time: the road has two lanes, each point carries its start number */
+.number { width: .54rem; height: .54rem; flex: none; border-radius: 50%; text-align: center; font-size: .29rem; line-height: .54rem; color: var(--ink); background: var(--sign); }
+.mate .number { background: var(--bone); }
+.two .state { height: .9rem; }
+.load .mate { left: 6.7rem; }
+.mate[data-link=opening] { visibility: hidden; }
+.mate:not([data-link=linked]) .pct { display: none; }
+.mate:not([data-link=linked]) .number { color: var(--bone); background: none; box-shadow: inset 0 0 0 .03rem var(--dim); }
+.two .bigmap .case { stroke-width: 33; }
+.two .bigmap :is(.road, .done, .out) { stroke-width: 6; }
+.two .bigmap .road { opacity: .34; }
+.two .bigmap .out { opacity: .18; }
+.two .bigmap .done.his { stroke: var(--bone); }
+.two .bigmap .head circle { stroke-width: 3.5; }
+.two .bigmap .his circle { fill: var(--bone); }
+.two .bigmap .his .ring { display: none; }
+.two .bigmap .disc text { fill: var(--ink); font-size: 21px; }
+.two .bigmap .marks text { transition: opacity .25s; }
+.two .bigmap .marks .under { opacity: 0; }
+.two .bigmap .head.his { opacity: 0; transition: opacity .4s; }
+.two.both .bigmap .head.his { opacity: 1; }
+.ui .tolink { display: none; align-items: center; gap: .18rem; margin-left: .16rem; padding: 0 .24rem; font-size: .3rem; font-weight: 700; line-height: .66rem; color: var(--ink); background: var(--sign); box-shadow: inset 0 0 0 .04rem var(--sign), inset 0 0 0 .065rem var(--ink); pointer-events: auto; }
+.free .tolink { display: flex; }
+.tolink span:first-child { min-width: 1.22rem; }
+.tolink kbd { color: var(--ink); border-color: rgba(19, 22, 21, .6); }
+.ui[data-input=touch] .tolink .keys { display: none; }
 
 /* ---------------------------------------------------------------- pages */
 .ui::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .3s; background: linear-gradient(90deg, rgba(8, 11, 10, .88), rgba(8, 11, 10, .62) 26%, rgba(8, 11, 10, 0) 60%); }
@@ -114,7 +140,7 @@
 
 .list { position: relative; }
 .ui .item { position: relative; display: flex; justify-content: space-between; align-items: center; width: 100%; height: var(--row); padding: 0 .56rem 0 .26rem; font-size: .37rem; font-weight: 700; transition: color .07s; }
-.item small { font-size: .26rem; color: var(--dim); }
+.item small { min-width: 0; margin-left: .2rem; overflow: hidden; font-size: .26rem; white-space: nowrap; text-overflow: ellipsis; color: var(--dim); }
 .ui .item.sel, .item.sel small { color: var(--ink); }
 .cursor { position: absolute; left: 0; top: 0; transition: transform .1s cubic-bezier(.2, .8, .3, 1); }
 /* the cursor is somewhere else on the page */
@@ -133,13 +159,28 @@
 .made .line { display: flex; justify-content: flex-end; align-items: baseline; gap: .17em; }
 .made .logo { width: .69em; height: .7em; filter: drop-shadow(0 0 .015rem rgba(0, 0, 0, .6)) drop-shadow(0 .01rem .05rem rgba(0, 0, 0, .65)); }
 .ui[data-page=drive] .made { pointer-events: none; }
-.ui[data-page=drive]:not([data-phase=replay], .bare) .made { right: .62rem; bottom: 1.74rem; display: flex; align-items: baseline; gap: .07rem; font-size: .23rem; line-height: 1.2; }
-.ui[data-page=drive]:not([data-phase=replay], .bare) .made small { display: inline; font-size: .19rem; line-height: inherit; }
+/* a race goes on behind an open page (data-phase=drive), with its instruments */
+.ui:is([data-page=drive], [data-phase=drive], [data-phase=countdown]):not([data-phase=replay], .bare) .made { right: .62rem; bottom: 1.74rem; display: flex; align-items: baseline; gap: .07rem; font-size: .23rem; line-height: 1.2; }
+.ui:is([data-page=drive], [data-phase=drive], [data-phase=countdown]):not([data-phase=replay], .bare) .made small { display: inline; font-size: .19rem; line-height: inherit; }
+/* what stands beside the list: the credits as a word behind the keys, full screen in the upper right corner */
+.ui :is(.tocredits, .full) { color: var(--dim); text-shadow: var(--shadow); }
+.ui .tocredits { padding: .07rem 0; font-size: .18rem; line-height: .2rem; }
+.ui .full { position: absolute; right: .62rem; top: .44rem; display: flex; align-items: center; gap: .16rem; padding: .06rem 0 .06rem .3rem; }
+.ui :is(.tocredits, .full):is(:hover, :focus) { color: var(--bone); }
+.tocredits:is(:hover, :focus) { text-decoration: underline; text-decoration-color: var(--sign); text-decoration-thickness: .02rem; text-underline-offset: .05rem; }
+.full::before { content: ''; position: absolute; z-index: -1; right: -.62rem; top: -.44rem; width: 4.6rem; height: 1.9rem; pointer-events: none; background: radial-gradient(100% 100% at 100% 0, rgba(6, 9, 8, .62), rgba(6, 9, 8, .44) 40%, rgba(6, 9, 8, .14) 75%, rgba(6, 9, 8, 0)); }
+.full svg { width: .4rem; height: .4rem; fill: none; stroke: currentColor; stroke-width: 3.2; filter: drop-shadow(0 .01rem .05rem rgba(0, 0, 0, .65)); }
+.full:is(:hover, :focus) svg { color: var(--sign); }
+.full .small, .whole .full .wide { display: none; }
+.whole .full .small { display: inline; }
+.ui[data-input=pad] .full .keys { display: none; }
 /* a graduated filter behind them, for a corner with fog or a wet road; the instruments have their own */
 .ui::after { content: ''; position: absolute; z-index: -1; right: 0; bottom: 0; width: 6.4rem; height: 2.6rem; background: radial-gradient(100% 100% at 100% 100%, rgba(6, 9, 8, .6), rgba(6, 9, 8, .42) 40%, rgba(6, 9, 8, .13) 75%, rgba(6, 9, 8, 0)); }
-.ui[data-page=drive]:not([data-phase=replay], .bare)::after { display: none; }
+.ui:is([data-page=drive], [data-phase=drive], [data-phase=countdown]):not([data-phase=replay], .bare)::after { display: none; }
 .ui[data-page=finish] .made { right: 9.05rem; }
 .ui[data-page=finish]::after { right: 7.9rem; width: 6.2rem; height: 2rem; background: radial-gradient(50% 100% at 50% 100%, rgba(6, 9, 8, .6), rgba(6, 9, 8, .42) 40%, rgba(6, 9, 8, .13) 75%, rgba(6, 9, 8, 0)); }
+.ui[data-page=finish]:has(.duel) .made { right: 9.6rem; }
+.ui[data-page=finish]:has(.duel)::after { right: 8.45rem; }
 .ui[data-page=besttimes] .made { font-size: .42rem; }
 .ui[data-page=fatal] .made { bottom: .86rem; }
 
@@ -256,6 +297,45 @@
 .card .author .who { font-size: .34rem; }
 .card .logo { width: .235rem; height: .24rem; margin-left: .04rem; }
 
+/* ---------------------------------------------------------------- an online race: start list and result */
+.startlist { top: 1.02rem; width: 6.4rem; padding-top: .36rem; padding-bottom: .24rem; transform: rotate(-1.3deg); }
+.startlist .rows { grid-template-columns: .92rem 1fr 1.66rem; }
+.startlist .line { display: contents; }
+.startlist .rows > .th, .startlist .line > * { display: flex; align-items: center; height: .74rem; border-bottom: var(--hair) solid var(--line); }
+.startlist .rows > .th { height: .46rem; padding-top: .06rem; }
+.startlist .no { padding-left: .1rem; font-size: .42rem; }
+.startlist .name { overflow: hidden; font-size: .36rem; white-space: nowrap; }
+.startlist .name bdi { overflow: hidden; text-overflow: ellipsis; }
+.startlist .is { justify-content: flex-end; padding-right: .1rem; font-size: .24rem; }
+.startlist .mine > * { background: rgba(247, 183, 29, .34); }
+.ok { padding: 0 .14rem; font-size: .3rem; line-height: .44rem; color: var(--stamp); border: .035rem solid; border-radius: .05rem; transform: rotate(-3deg); -webkit-mask: var(--wear, none); mask: var(--wear, none); animation: stamp .16s cubic-bezier(.5, 0, 1, .6) both; }
+.startlist .ok { --stamp: var(--red); }
+.startlist .room { display: flex; justify-content: space-between; align-items: center; margin-top: .2rem; }
+.startlist .code { display: flex; }
+.startlist .room .fig { width: .46rem; }
+.startlist .rule { display: block; min-height: .56rem; margin-top: .16rem; font-size: .22rem; line-height: .28rem; text-wrap: balance; }
+.startlist .rule.bad { color: var(--red); font-weight: 700; }
+.side > header h1.long { font-size: .78rem; line-height: 1.04rem; }
+.duel { width: 8.6rem; }
+.duel .rows { grid-template-columns: 1fr 2.92rem 2.92rem; }
+.duel .rows > .head { position: relative; height: .74rem; gap: .12rem; padding: 0 0 0 .12rem; font-size: .3rem; white-space: nowrap; }
+.duel .head .no { font-size: .42rem; }
+.duel .head bdi { max-width: 2.1rem; overflow: hidden; text-overflow: ellipsis; }
+.duel .rows > .name:not(.total, .red) { flex-direction: column; align-items: flex-start; justify-content: center; line-height: .32rem; }
+.duel .name small { margin: 0; line-height: .24rem; }
+.duel .time { padding-left: .12rem; }
+.duel .time > span { display: flex; align-items: center; }
+.duel .mine { background: rgba(247, 183, 29, .24); }
+.duel .foot { grid-template-columns: 1fr 2.92rem 2.92rem; height: 1.42rem; }
+.duel .foot .mine { background: none; }
+.duel .foot > div + div { position: relative; padding-left: .12rem; }
+.duel .foot .v { display: block; font-size: .32rem; line-height: .44rem; min-height: .44rem; font-weight: 700; }
+.duel .total .fig { width: .43rem; height: .66rem; font-size: .54rem; }
+.duel .total .pt { width: .18rem; }
+.duel .fig { width: .36rem; height: .5rem; font-size: .4rem; }
+.win { position: absolute; left: .1rem; top: .84rem; padding: 0 .16rem; font-size: .4rem; line-height: .54rem; font-weight: 700; color: var(--red); border: .045rem solid; border-radius: .06rem; transform: rotate(-4deg); -webkit-mask: var(--wear, none); mask: var(--wear, none); animation: stamp .16s cubic-bezier(.5, 0, 1, .6) both; }
+.win:empty { display: none; }
+
 /* ---------------------------------------------------------------- entry form */
 .form { position: relative; width: 8.9rem; }
 .form > .th { margin: .28rem 0 .08rem; }
@@ -319,6 +399,18 @@
 .split .d { font-size: .42rem; color: var(--sign); }
 .split.fast .d { color: var(--green); }
 
+/* the opponent of an online race */
+.stage.two .best { display: none; }
+.stage.two .split { top: 1.28rem; }
+.stage.two:has(.say:not(:empty)) .split { top: 1.62rem; }
+.stage .rival { position: absolute; left: .03rem; top: .78rem; display: none; flex-wrap: wrap; align-items: baseline; column-gap: .14rem; width: 7rem; font-size: .24rem; line-height: .4rem; }
+.stage .rival.on { display: flex; }
+.rival .d { font-size: .42rem; color: var(--sign); }
+.rival .d:empty { display: none; }
+.rival.fast .d { color: var(--green); }
+.rival .say { width: 100%; font-weight: 500; line-height: .32rem; color: var(--dim); }
+.ui[data-phase=finish] .rival { display: none; }
+
 .cluster { right: .62rem; bottom: .46rem; width: 3.86rem; display: flex; flex-wrap: wrap; justify-content: space-between; }
 .rev { width: 100%; display: flex; gap: .04rem; margin-bottom: .1rem; }
 .rev i { flex: 1; height: .14rem; background: rgba(239, 234, 221, .22); }
@@ -358,6 +450,7 @@
 .map .out { stroke: var(--faint); stroke-width: 3; }
 .map .done { stroke: var(--sign); stroke-width: 3.6; }
 .map .car { position: absolute; left: .1rem; top: .1rem; width: .15rem; height: .15rem; margin: -.075rem; border-radius: 50%; background: var(--sign); box-shadow: 0 0 0 .025rem var(--ink); }
+.map .car.his { background: var(--bone); }
 .togo { display: block; margin: .02rem .1rem 0; text-align: right; font-size: .23rem; }
 
 .tape { height: .17rem; background: var(--tape); }
@@ -410,20 +503,30 @@
 .short .sheet .none { top: 1.36rem; line-height: .46rem; }
 .short .bigmap { left: 58%; top: 59%; transform: translate(-50%, -50%) scale(.68); }
 .short .load > .hints { display: none; }
+.short .two .bigmap { left: 61%; top: 54.5%; transform: translate(-50%, -50%) scale(.6); }
+.short .load .mate { left: 5.9rem; }
+.short .free .detail { display: none; }
 .short .fatal h1 { font-size: .6rem; }
-.short .side > .hints { display: none; }
+.short .side > .hints { bottom: .26rem; }
+.short .side > .hints > .hint { display: none; }
 .short .side > header { margin-bottom: .3rem; }
 .short .side > header h1 { font-size: .8rem; }
 /* a line more would push the menu off the screen of a phone */
 .short .side > header .online { position: absolute; top: .5rem; right: .62rem; margin: 0; }
+.short .side:has(.full) > header .online { right: 1.96rem; }
+.short .startlist { top: 1.26rem; }
+.short .side > header .more { display: none; }
 .short .card { zoom: .86; }
+.short .duel { zoom: .8; }
 .short[data-page=finish] .made { right: 7.85rem; }
+.ui.short[data-page=finish]:has(.duel) .made { right: 8.35rem; }
 /* .slim: less than 19.2rem wide, the name of the author has less space beside the table */
 .slim[data-page=besttimes] .made { right: .45rem; font-size: .36rem; }
 .slim .load > .hints { top: 1.82rem; }
+.slim .finish > .hints { display: none; }
 /* .high: more than 12.3rem high, it stands below the card and the table */
-.high[data-page=finish] .made, .high[data-page=besttimes] .made { right: .62rem; font-size: .44rem; }
-.high[data-page=finish]::after { right: 0; width: 6.4rem; background: radial-gradient(100% 100% at 100% 100%, rgba(6, 9, 8, .6), rgba(6, 9, 8, .42) 40%, rgba(6, 9, 8, .13) 75%, rgba(6, 9, 8, 0)); }
+.high[data-page=finish] .made, .high[data-page=besttimes] .made, .ui.high[data-page=finish]:has(.duel) .made { right: .62rem; font-size: .44rem; }
+.ui.high[data-page=finish]::after, .ui.high[data-page=finish]:has(.duel)::after { right: 0; width: 6.4rem; background: radial-gradient(100% 100% at 100% 100%, rgba(6, 9, 8, .6), rgba(6, 9, 8, .42) 40%, rgba(6, 9, 8, .13) 75%, rgba(6, 9, 8, 0)); }
 .high .besttimes { width: min(13.6rem, 100% - 1.8rem); }
 /* .tight: less than 14.2rem wide, no place for the keys beside the speed */
 .tight .startkeys { display: none; }
@@ -441,9 +544,19 @@
 .narrow .bigmap .case { stroke-width: 36; }
 .narrow .bigmap .split { stroke-width: 7; }
 .narrow .bigmap .post > * { transform: scale(1.7); }
+.narrow .two .bigmap :is(.road, .done, .out) { stroke-width: 9; }
+.narrow .two .bigmap .case { stroke-width: 40; }
+.narrow .two .bigmap .disc { scale: 1.9; }
+.narrow .two .bigmap .disc text { display: inline; }
+.narrow .two .state { bottom: 2.8rem; }
+.narrow .two .mate { left: .5rem; bottom: 1.6rem; }
+.narrow .tolink .keys { display: none; }
 .narrow.ui::before { background: linear-gradient(90deg, rgba(8, 11, 10, .82), rgba(8, 11, 10, .6)); }
 .narrow .side { padding-left: .5rem; }
-.narrow .side > .hints { display: none; }
+.narrow .side > .hints { left: .76rem; bottom: .36rem; }
+.narrow .side > .hints > .hint { display: none; }
+.narrow .tocredits { font-size: .26rem; }
+.narrow .room .full { display: none; }
 .narrow .page.plate, .narrow .besttimes { left: .2rem; right: .2rem; top: .2rem; width: auto; max-height: calc(100% - 1.45rem); }
 .narrow .page.plate { padding: .36rem .3rem .3rem; }
 .narrow .plate > .hints { padding-top: .4rem; }
@@ -464,13 +577,14 @@
 .narrow .card { right: 0; left: 0; top: .3rem; width: auto; margin: 0 .2rem; transform: rotate(-.8deg); zoom: .77; }
 .narrow .gpu { left: .5rem; right: .5rem; width: auto; bottom: 1.4rem; }
 .narrow .side:has(.gpu) > .hints { display: none; }
-.narrow .made, .narrow.ui[data-page=finish] .made { right: .5rem; bottom: .4rem; font-size: .4rem; }
+.narrow .made, .narrow.ui[data-page=finish] .made, .narrow.ui[data-page=finish]:has(.duel) .made { right: .5rem; bottom: .4rem; font-size: .4rem; }
 .narrow .form { width: 7.2rem; padding: .36rem .3rem .3rem; }
 .narrow .letters .fig, .narrow .wheel { width: .417rem; }
 .narrow .letters .fig { font-size: .36rem; }
 .narrow .entry.side { padding-left: .2rem; }
 .narrow .entry .go { font-size: .37rem; }
 .narrow .note, .narrow .clock { top: 2.1rem; }
+.narrow:has(.stage.two) :is(.note, .clock) { top: 2.5rem; }
 .narrow .note { padding: .06rem .16rem .1rem; background: rgba(11, 14, 13, .5); }
 .narrow .fatal .still { width: 100%; opacity: .5; }
 .narrow .fatal .words { width: auto; padding: 0 .5rem; }
@@ -478,7 +592,7 @@
 .narrow .fatal .table { grid-template-columns: 1.9rem 1fr; }
 /* a phone or tablet, as long as no key was pressed and no gamepad was seen: no key caps, bigger places to touch */
 .ui[data-input=touch] .side > header .touch { display: block; }
-.ui[data-input=touch] :is(.hints > .hint, .back .keys, .startkeys) { display: none; }
+.ui[data-input=touch] :is(.hints > .hint, .back .keys, .full .keys, .startkeys) { display: none; }
 .ui[data-input=touch] .back { padding: .1rem .3rem .1rem 0; font-size: .32rem; color: var(--bone); text-transform: capitalize; }
 @media (prefers-reduced-motion: reduce) { .still img, .bigmap .head .ring, .page, .fresh .card, .fresh .card .inked, .fresh .stamp, .accepted .form .stamp { animation: none; } }
 

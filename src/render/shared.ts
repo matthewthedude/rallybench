@@ -8,7 +8,10 @@ import sun from './wgsl/sun.wgsl?raw';
 import light from './wgsl/light.wgsl?raw';
 import around from './wgsl/around.wgsl?raw';
 import beside from './wgsl/outside_light.wgsl?raw';
+import { WIDE } from '../world/wide';
+import { besideTwo, sunTwo } from './two';
 
-export const SHARED = [frame, ends, ambient, brdf, surface, sun, light, beside].join('\n');
+/** On the page of an online race the shaders know two cars (two.ts). */
+export const SHARED = [frame, ends, ambient, brdf, surface, WIDE ? sunTwo(sun) : sun, light, WIDE ? besideTwo(beside) : beside].join('\n');
 /** For road, ditch water, props: uses group 1. */
 export const SHARED_GROUND = SHARED + '\n' + around;

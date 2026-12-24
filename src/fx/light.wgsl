@@ -7,11 +7,21 @@ fn air_lit(p: vec3f, rel: vec3f, height: f32, g: f32, sun: f32) -> vec3f {
   let dir = normalize(rel); let off = p - F.carPos; let sd = F.carSD + vec2f(dot(off.xy, X.along), dot(off.xy, vec2f(X.along.y, -X.along.x))); let amb = ambient_fetch(sd, max(height, .1));
   var c = ambient_mean(amb) * .5 + ambient_eval(amb, dir) * .5;
   if (F.sun > 0) { let cs = dot(dir, F.sunDir); c += F.sunColor * (F.sun * sun * (phase(cs, g) * select(.32, .55, g > .6) + phase(cs, .2) * .22)); }
-  let q = vec3f(dot(off, F.carX), dot(off, F.carY), dot(off, F.carZ));
-  if (q.y < -1.7 && q.y > -9 && F.lamps.z + F.lamps.w > 0) { for (var s = -1.0; s < 2; s += 2) { let to = q - vec3f(s * .62, -1.84, .74); let d2 = dot(to, to) + .45; let back = max(-to.y / sqrt(d2), 0.0); c += vec3f(1, .035, .012) * (((.040 * F.lamps.w + .10 * F.lamps.z) * select(1.0, .45, g > .6)) * back * (.3 + .7 * back) * .16 * (1 + dot(to, vec3f(dot(dir, F.carX), dot(dir, F.carY), dot(dir, F.carZ))) * -.6 / sqrt(d2)) / d2); } }
-  if (q.y > 2.0 && F.lamps.x + F.lamps.y > 0) { let to = q - vec3f(clamp(q.x, -.5, .5), 1.95, .62); let d2 = dot(to, to) + .3; let cone = to.y / sqrt(d2); c += vec3f(1, .86, .66) * ((F.lamps.x + 1.5 * F.lamps.y) * 5 * exp(-(1 - cone) * 60) / d2); }
+  return (c + lamps_in_air(p, dir, g)) * vec3f(.985, .983, .975);
+}
+/** Lamps of one car. q = the place in its space, d = the direction in which it is looked at. */
+fn lamps_of(q: vec3f, d: vec3f, lamps: vec4f, g: f32) -> vec3f {
+  var c = vec3f(0);
+  if (q.y < -1.7 && q.y > -9 && lamps.z + lamps.w > 0) { for (var s = -1.0; s < 2; s += 2) { let to = q - vec3f(s * .62, -1.84, .74); let d2 = dot(to, to) + .45; let back = max(-to.y / sqrt(d2), 0.0); c += vec3f(1, .035, .012) * (((.040 * lamps.w + .10 * lamps.z) * select(1.0, .45, g > .6)) * back * (.3 + .7 * back) * .16 * (1 + dot(to, d) * -.6 / sqrt(d2)) / d2); } }
+  if (q.y > 2.0 && lamps.x + lamps.y > 0) { let to = q - vec3f(clamp(q.x, -.5, .5), 1.95, .62); let d2 = dot(to, to) + .3; let cone = to.y / sqrt(d2); c += vec3f(1, .86, .66) * ((lamps.x + 1.5 * lamps.y) * 5 * exp(-(1 - cone) * 60) / d2); }
+  return c;
+}
+/** Lamps of the car and the flame at its exhaust, seen in the direction dir; in an online race those of the other car too: whoever drives behind lights up what the one in front throws. */
+fn lamps_in_air(p: vec3f, dir: vec3f, g: f32) -> vec3f {
+  let off = p - F.carPos; let q = vec3f(dot(off, F.carX), dot(off, F.carY), dot(off, F.carZ)); var c = lamps_of(q, vec3f(dot(dir, F.carX), dot(dir, F.carY), dot(dir, F.carZ)), F.lamps, g);
+  if (F.other > 0) { let o = p - F.otherPos; c += lamps_of(vec3f(dot(o, F.otherX), dot(o, F.otherY), dot(o, F.otherZ)), vec3f(dot(dir, F.otherX), dot(dir, F.otherY), dot(dir, F.otherZ)), F.otherLamps * vec4f(.38, .38, 1, 1), g); }
   if (X.lens.w > 0) { let to = q - vec3f(.4125, -2.05, .33); let d2 = dot(to, to); let reach = max(1 - d2 / 1.44, 0.0); c += vec3f(1, .40, .10) * (X.lens.w * reach * reach / (d2 + .25)); }
-  return c * vec3f(.985, .983, .975);
+  return c;
 }
 fn in_fog(c: vec3f, p: vec3f) -> vec3f { let f = fog_between(V.cam, p); return mix(c, f.sky + f.sun, f.amount); }
 struct Seen { now: vec4f, old: vec4f, ok: bool }

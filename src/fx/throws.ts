@@ -10,7 +10,7 @@ export const KIND = { spark: 0, crumb: 1, shard: 2, paint: 3, plastic: 4, splint
 export const THROW = 32, LAND_U = 40, LAND_V = 22, SURVEY = (2 + LAND_U * LAND_V) * 4;
 /** Room for the bursts of a whole stage; what comes after that throws nothing. */
 export const MOST_THROWS = 6000;
-const MOST_SITES = 600, SITE = 8, BEHIND = 3.2;
+export const MOST_SITES = 600; const SITE = 8, BEHIND = 3.2;
 type Three = readonly [number, number, number];
 /** Shares of white, blue (of what is painted, the rest is red) and black in flakes of paint: front, below the bumper, sides, rear, red parts. More than half of the shards are black all through: inner sides, grille, brackets. */
 const FRONT: Three = [.76, .13, .04], LIP: Three = [.15, .72, .12], SIDE: Three = [.56, .28, .04], REAR: Three = [.07, .82, .08], RED: Three = [.02, .02, .10], ASH: Three = [0, 0, 1], shell = (p: Three): Three => [p[0], p[1], .55];
@@ -26,7 +26,10 @@ export class Throws {
   private sites = new Float64Array(MOST_SITES * SITE); private count = 0;
   private track: Track; private done = 0; private last: Burst | null = null; private rest = new Float64Array(11); private hint = NaN; private at = { s: 0, d: 0 }; private c = centrePoint(); private surface = surfacePoint(); private near: Solid[] = []; private slope = { x: 0, y: 0, z: 1 }; private ax = 1; private ay = 0;
 
-  constructor(track: Track) { this.track = track; }
+  private who: number;
+
+  /** who: 1 = the car of the opponent in an online race, whose paint has other colours */
+  constructor(track: Track, who = 0) { this.track = track; this.who = who << 8; }
   clear() { this.life++; this.length = this.done = this.count = 0; this.last = null; this.rest.fill(0); }
 
   /** Whatever is new. When the car has been repaired everything starts again. */
@@ -58,6 +61,7 @@ export class Throws {
     if (b.made === 'wood') { this.some(KIND.spark, Math.min(4 * hard - 8, 40), b, .24, .12, 0, .05); this.some(KIND.splinter, 20 * hard + .2 * rub, b, wide, .30, .02, .03); this.some(KIND.bark, 14 * hard + .3 * rub, b, wide, .34, .02, .05); if (hard > 1.5) this.shake(b, hard); }
     else if (b.made === 'stone') { this.some(KIND.spark, Math.min(14 * hard, 170) + .6 * rub, b, .22, .10, 0, .05); this.some(KIND.chip, 7 * hard + .22 * rub, b, wide, .10, .02, .03); }
     else if (b.made === 'metal') this.some(KIND.spark, Math.min(14 * hard, 170) + .5 * rub, b, .22, .10, 0, .05);
+    else if (b.made === 'car') this.some(KIND.spark, Math.min(9 * hard, 110) + .5 * rub, b, .22, .10, 0, .05);
     else if (b.made === 'earth') this.some(KIND.clod, 16 * hard + .45 * rub, b, .30, .08, .1, .05);
   }
   /** Leaves come down from a tree that has been hit; posts and fences have none. */
@@ -83,7 +87,7 @@ export class Throws {
   private some(kind: number, n: number, b: Burst, sx: number, sy: number, sz: number, late: number, tint: Three = ASH, own = 0, x = b.x, y = b.y, z = b.z) { if (n <= 0) return; const all = this.rest[kind] + n, k = Math.floor(all); if (k < 3) { this.rest[kind] = all; return; } this.rest[kind] = all - k; this.add(kind, k, b, sx, sy, sz, late, tint, own, x, y, z); }
   private add(kind: number, n: number, b: Burst, sx: number, sy: number, sz: number, late: number, tint: Three = ASH, own = 0, x = b.x, y = b.y, z = b.z) {
     const k = this.length; if (k >= MOST_THROWS || n < 1) return; const f = this.f, u = this.u, o = k * THROW, T = this.track, at = this.at, h = T.sample(at.s, this.c).heading, g = T.normal(at.s, at.d, this.slope, .3);
-    f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = b.force; f[o + 4] = b.vx; f[o + 5] = b.vy; f[o + 6] = b.vz; f[o + 7] = b.slide; f[o + 8] = b.nx; f[o + 9] = b.ny; f[o + 10] = b.nz; u[o + 11] = kind; f[o + 12] = this.ax; f[o + 13] = this.ay; f[o + 14] = 0; u[o + 15] = Math.imul(Math.floor(b.seed * 4294967295) ^ k, 0x9E3779B1) >>> 0;
+    f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = b.force; f[o + 4] = b.vx; f[o + 5] = b.vy; f[o + 6] = b.vz; f[o + 7] = b.slide; f[o + 8] = b.nx; f[o + 9] = b.ny; f[o + 10] = b.nz; u[o + 11] = kind | this.who; f[o + 12] = this.ax; f[o + 13] = this.ay; f[o + 14] = 0; u[o + 15] = Math.imul(Math.floor(b.seed * 4294967295) ^ k, 0x9E3779B1) >>> 0;
     f[o + 16] = sx; f[o + 17] = sy; f[o + 18] = sz; f[o + 19] = late; f[o + 20] = tint[0]; f[o + 21] = tint[1]; f[o + 22] = tint[2]; f[o + 23] = own; f[o + 24] = b.floor - z; f[o + 25] = -g.x / g.z; f[o + 26] = -g.y / g.z; f[o + 27] = b.made === 'wood' || b.made === 'metal' ? 1 : 0; f[o + 28] = at.s; f[o + 29] = at.d; f[o + 30] = Math.sin(h); f[o + 31] = Math.cos(h);
     this.time[k] = b.t; this.bits[k] = Math.min(n, 1200); this.kind[k] = kind; this.site[k] = kind === KIND.spark ? -1 : this.place(b); this.length++;
   }

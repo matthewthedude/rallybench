@@ -1,4 +1,6 @@
 /** The car: cabin, driver, steering wheel, outside. Baked materials, light from 24 directions measured in the live surroundings, sun with shadows. */
+import { WIDE } from '../world/wide';
+import { SECOND, repaint } from './paint';
 import type { Gpu } from '../core/gpu';
 import { bufferOf, shader, target } from '../core/gpu';
 import type { Loader } from '../core/loader';
@@ -20,23 +22,30 @@ export const SETS = ['cabin', 'driver', 'wheel', 'exterior'] as const; export ty
 /** numbers of the nodes: those of the sets, the bones of the driver, the parts of the damaged car (hurt.ts) */
 const NODE_FLOATS = 32, MAX_NODES = 64, BONES = 40, ALL_NODES = 170; export const HURT_NODES = MAX_NODES + BONES;
 
+/** Materials of a set in another livery (paint.ts). */
+export interface Paint { group: GPUBindGroup; plain: () => GPUBindGroup }
 interface Node { meta: NodeMeta; id: number; rest: Mat4; inv: Mat4; local: Mat4 }
-export interface CarSet { name: string; meta: SetMeta; vb: GPUBuffer; ib: GPUBuffer; group: GPUBindGroup; nodes: Node[]; morph: boolean; uniform: GPUBuffer; /** the same without light maps, for parts that are no longer where these were made */ plain: () => GPUBindGroup; /** vertices of outside and cabin, triangles of the cabin, until the damaged car is made of them */ raw?: Uint8Array; rawIndex?: Uint8Array }
+export interface CarSet { name: string; meta: SetMeta; vb: GPUBuffer; ib: GPUBuffer; group: GPUBindGroup; nodes: Node[]; morph: boolean; uniform: GPUBuffer; /** the same without light maps, for parts that are no longer where these were made */ plain: () => GPUBindGroup; /** both with another colour picture */ paint: (base: GPUTexture) => Paint; /** vertices of outside and cabin, triangles of the cabin, until the damaged car is made of them */ raw?: Uint8Array; rawIndex?: Uint8Array }
 
 /** What to draw: which sets, which level, only what the driver's eyes can see. */
 export interface CarView { sets: SetName[]; lod: number; hero: boolean; kinds: DrawKind[]; /** draws whose name begins like this are left out */ without?: string[] }
 
 /** Which switch of F.lamps a lamp belongs to (0 = always off). */
 const LAMP: Record<string, number> = { head: 1, aux: 2, brake: 3, rear: 4, indicator: 5, reverse: 6 };
+/** Which pipeline: only depth; triangles turned around; the car fades (that of the opponent, see tag() in car.wgsl). */
+export interface PipeOptions { depthOnly?: boolean; frontFace?: GPUFrontFace; fades?: boolean }
 export class Car {
-  readonly sets = new Map<string, CarSet>(); /** the damaged car, once it is loaded */ hurt: Hurt | null = null; readonly setLayout: GPUBindGroupLayout; readonly code: string; readonly layout: GPUBindGroupLayout; private pipes = new Map<string, GPURenderPipeline>(); private module!: GPUShaderModule; readonly nodeBuf: GPUBuffer; private nodeData = new Float32Array(NODE_FLOATS * (MAX_NODES + BONES)); /** bones of the driver, 3 rows each: what they have done since the straight wheel (DriverBody.bones) */ readonly bones = new Float32Array(BONES * 12); private bonesWas: Float32Array | null = null; private nodes: Node[] = []; private tmp = mat4.create(); private tmp2 = mat4.create();
+  readonly sets: Map<string, CarSet>; /** other colours than those of the set */ readonly paint = new Map<string, Paint>(); /** the bodywork and the metal behind it in the second livery, on the page of a race */ readonly second = new Map<string, Paint>(); /** the damaged car, once it is loaded */ hurt: Hurt | null = null; readonly setLayout: GPUBindGroupLayout; readonly code: string; readonly layout: GPUBindGroupLayout; private pipes: Map<string, GPURenderPipeline>; private module: GPUShaderModule; readonly nodeBuf: GPUBuffer; private nodeData = new Float32Array(NODE_FLOATS * (MAX_NODES + BONES)); /** bones of the driver, 3 rows each: what they have done since the straight wheel (DriverBody.bones) */ readonly bones = new Float32Array(BONES * 12); private bonesWas: Float32Array | null = null; private list: Node[] = []; private tmp = mat4.create(); private tmp2 = mat4.create();
   readonly prev = new Map<number, Mat4>(); /** folder of the sets inside the assets */ folder = 'car';
-  constructor(private gpu: Gpu, private frameLayout: GPUBindGroupLayout, private shared: string) {
-    const { sto, tex, uni } = entry; const d = gpu.device;
-    this.layout = layoutOf(gpu, 'car', [sto(0), sto(1), tex(2, 'float', 'cube'), tex(3), tex(4, 'depth'), uni(5), tex(6), tex(7), tex(8)]);
-    this.setLayout = layoutOf(gpu, 'car set', [tex(0), tex(1), tex(2), tex(3, 'float', '2d-array'), tex(4, 'float', '2d-array'), tex(5), tex(6), uni(7), sto(8), sto(9)]);
-    for (let b = 0; b < BONES; b++) for (let k = 0; k < 3; k++) this.bones[b * 12 + k * 5] = 1; this.nodeBuf = d.createBuffer({ size: NODE_FLOATS * ALL_NODES * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'car nodes' }); this.code = `${shared}\n${commonCode}\n${carCode}`; this.module = shader(d, this.code, 'car');
+  /** like: a second car of the same kind. It shares meshes, materials and pipelines with this one; poses, dents and colours are its own. */
+  constructor(private gpu: Gpu, private frameLayout: GPUBindGroupLayout, private shared: string, private like: Car | null = null) {
+    const { sto, tex, uni } = entry; const d = gpu.device; this.sets = like?.sets ?? new Map(); this.pipes = like?.pipes ?? new Map();
+    this.layout = like?.layout ?? layoutOf(gpu, 'car', [sto(0), sto(1), tex(2, 'float', 'cube'), tex(3), tex(4, 'depth'), uni(5), tex(6), tex(7), tex(8)]);
+    this.setLayout = like?.setLayout ?? layoutOf(gpu, 'car set', [tex(0), tex(1), tex(2), tex(3, 'float', '2d-array'), tex(4, 'float', '2d-array'), tex(5), tex(6), uni(7), sto(8), sto(9)]);
+    for (let b = 0; b < BONES; b++) for (let k = 0; k < 3; k++) this.bones[b * 12 + k * 5] = 1; this.nodeBuf = d.createBuffer({ size: NODE_FLOATS * ALL_NODES * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, label: 'car nodes' }); this.code = `${shared}\n${commonCode}\n${carCode}`; this.module = like?.module ?? shader(d, this.code, 'car');
   }
+  /** All parts that move. Those of a second car are made when the first one has them. */
+  private get nodes(): Node[] { const L = this.like?.list; if (L) for (let k = this.list.length; k < L.length; k++) this.list.push({ ...L[k], local: mat4.create() }); return this.list; }
 
   async load(loader: Loader, textures: Textures, name: string) {
     const d = this.gpu.device, p = await loader.pack<SetMeta>(`${this.folder}/${name}.pack`), m = p.meta, U = GPUBufferUsage, f = (x: string) => `${this.folder}/${name}_${x}.avif`;
@@ -52,9 +61,10 @@ export class Car {
     const nodes: Node[] = m.nodes.map(meta => { const a = meta.axes ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]], c = meta.pivot ?? [0, 0, 0], rest = mat4.create(); for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) rest[k * 4 + i] = a[k][i]; rest[12] = c[0]; rest[13] = c[1]; rest[14] = c[2]; return { meta, id: 0, rest, inv: mat4.invert(mat4.create(), rest), local: mat4.create() }; });
     for (const n of nodes) { n.id = this.nodes.length; this.nodes.push(n); if (n.id >= MAX_NODES) throw new Error('too many car nodes'); }
     const uniform = bufferOf(d, u, U.UNIFORM), pad = (x: Uint8Array | null) => bufferOf(d, x ?? new Uint8Array(16), U.STORAGE), views = [base, nrm, orm].map(t => t.createView());
-    const bind = (u: GPUBuffer) => d.createBindGroup({ layout: this.setLayout, label: name, entries: [...views.map((resource, binding) => ({ binding, resource })), { binding: 3, resource: prt.createView({ dimension: '2d-array' }) }, { binding: 4, resource: ind.createView({ dimension: '2d-array' }) }, { binding: 5, resource: emit.createView() }, { binding: 6, resource: fill.createView() }, { binding: 7, resource: { buffer: u } }, { binding: 8, resource: { buffer: pad(mp) } }, { binding: 9, resource: { buffer: pad(mn) } }] });
-    const plain = () => { const v = u.slice(); v[51] = 1; return bind(bufferOf(d, v, U.UNIFORM)); };
-    this.sets.set(name, { name, meta: m, vb: bufferOf(d, vb, U.VERTEX | U.STORAGE, name + ' vertices'), ib: bufferOf(d, ib, U.INDEX, name + ' indices'), group: bind(uniform), nodes, morph: !!m.morph, uniform, plain, ...(name === 'exterior' ? { raw: vb } : name === 'cabin' ? { raw: vb, rawIndex: ib } : {}) });
+    const bind = (u: GPUBuffer, from = views) => d.createBindGroup({ layout: this.setLayout, label: name, entries: [...from.map((resource, binding) => ({ binding, resource })), { binding: 3, resource: prt.createView({ dimension: '2d-array' }) }, { binding: 4, resource: ind.createView({ dimension: '2d-array' }) }, { binding: 5, resource: emit.createView() }, { binding: 6, resource: fill.createView() }, { binding: 7, resource: { buffer: u } }, { binding: 8, resource: { buffer: pad(mp) } }, { binding: 9, resource: { buffer: pad(mn) } }] });
+    const plain = (from = views) => { const v = u.slice(); v[51] = 1; return bind(bufferOf(d, v, U.UNIFORM), from); }, paint = (t: GPUTexture): Paint => { const from = [t.createView(), views[1], views[2]]; return { group: bind(uniform, from), plain: () => plain(from) }; };
+    this.sets.set(name, { name, meta: m, vb: bufferOf(d, vb, U.VERTEX | U.STORAGE, name + ' vertices'), ib: bufferOf(d, ib, U.INDEX, name + ' indices'), group: bind(uniform), nodes, morph: !!m.morph, uniform, plain: () => plain(), paint, ...(name === 'exterior' ? { raw: vb } : name === 'cabin' ? { raw: vb, rawIndex: ib } : {}) });
+    if (WIDE && (name === 'exterior' || name === 'under')) try { const b = await createImageBitmap(new Blob([await loader.bytes(f('base')) as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); this.second.set(name, paint(await repaint(d, textures, b, orm, SECOND, name === 'under'))); b.close(); } catch (e) { console.warn('both cars look the same:', String(e)); }
   }
 
   node(name: string): Node | undefined { return this.nodes.find(n => n.meta.name === name); }
@@ -77,18 +87,23 @@ export class Car {
     const b = this.bones, was = this.bonesWas ?? b; for (let k = 0; k < BONES; k++) { const o = (MAX_NODES + k) * NODE_FLOATS + 8; f.set(b.subarray(k * 12, k * 12 + 12), o); f.set(was.subarray(k * 12, k * 12 + 12), o + 12); } (this.bonesWas ??= new Float32Array(b.length)).set(b); this.gpu.queue.writeBuffer(this.nodeBuf, 0, f);
   }
 
-  pipe(kind: string, formats: GPUTextureFormat[], o: { depthOnly?: boolean; blend?: boolean; frontFace?: GPUFrontFace }) {
-    const key = `${kind} ${formats} ${o.depthOnly} ${o.frontFace}`; let p = this.pipes.get(key); if (p) return p; const d = this.gpu.device, blend: GPUBlendState | undefined = o.blend ? { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } : undefined;
-    p = d.createRenderPipeline({ label: `car ${key}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.layout, this.setLayout] }),
+  pipe(kind: string, formats: GPUTextureFormat[], o: PipeOptions & { blend?: boolean }) {
+    const key = this.key(kind, formats, o); let p = this.pipes.get(key); if (!p) this.pipes.set(key, p = this.gpu.device.createRenderPipeline(this.describe(kind, formats, o))); return p;
+  }
+  /** Pipelines that will be wanted in the middle of a drive. */
+  async warm(kinds: DrawKind[], formats: GPUTextureFormat[], o: PipeOptions) { await Promise.all(kinds.map(async kind => { const q = { ...o, blend: kind === 'glass' }, key = this.key(kind, formats, q); if (!this.pipes.has(key)) this.pipes.set(key, await this.gpu.device.createRenderPipelineAsync(this.describe(kind, formats, q))); })); }
+  private key(kind: string, formats: GPUTextureFormat[], o: PipeOptions) { return `${kind} ${formats} ${o.depthOnly} ${o.frontFace}${o.fades ? ' fades' : ''}`; }
+  private describe(kind: string, formats: GPUTextureFormat[], o: PipeOptions & { blend?: boolean }): GPURenderPipelineDescriptor {
+    const d = this.gpu.device, key = this.key(kind, formats, o), blend: GPUBlendState | undefined = o.blend ? { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } : undefined;
+    return { label: `car ${key}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.layout, this.setLayout] }),
       vertex: { module: this.module, entryPoint: o.depthOnly ? 'car_depth' : 'car_vertex', buffers: [{ arrayStride: 20, attributes: [{ shaderLocation: 0, offset: 0, format: 'unorm16x4' }, { shaderLocation: 1, offset: 8, format: 'snorm16x2' }, { shaderLocation: 2, offset: 12, format: 'snorm8x4' }, { shaderLocation: 3, offset: 16, format: 'unorm16x2' }] }] },
-      ...(o.depthOnly ? {} : { fragment: { module: this.module, entryPoint: `car_${kind}${formats.length > 1 && !blend ? '_two' : ''}`, targets: formats.map((format, i) => ({ format, ...(blend ? i ? { writeMask: 0 } : { blend } : {}), ...(kind === 'print' ? { writeMask: 8 } : {}) })) } }), primitive: { topology: 'triangle-list', cullMode: o.depthOnly || kind === 'glass' || kind === 'print' ? 'none' : 'back', frontFace: o.frontFace ?? 'ccw' }, depthStencil: o.depthOnly ? { ...depthState(), depthBias: -2, depthBiasSlopeScale: -2 } : depthState(!o.blend && kind !== 'print') });
-    this.pipes.set(key, p); return p;
+      ...(o.depthOnly ? {} : { fragment: { module: this.module, entryPoint: `car_${kind}${formats.length > 1 && !blend ? '_two' : ''}`, ...(o.fades ? { constants: { FADES: 1 } } : {}), targets: formats.map((format, i) => ({ format, ...(blend ? i ? { writeMask: 0 } : { blend } : {}), ...(kind === 'print' ? { writeMask: 8 } : {}) })) } }), primitive: { topology: 'triangle-list', cullMode: o.depthOnly || kind === 'glass' || kind === 'print' ? 'none' : 'back', frontFace: o.frontFace ?? 'ccw' }, depthStencil: o.depthOnly ? { ...depthState(), depthBias: -2, depthBiasSlopeScale: -2 } : depthState(!o.blend && kind !== 'print') };
   }
 
-  draw(pass: GPURenderPassEncoder | GPURenderBundleEncoder, frame: GPUBindGroup, offsets: number[], group: GPUBindGroup, v: CarView, formats: GPUTextureFormat[], o: { depthOnly?: boolean; frontFace?: GPUFrontFace } = {}) {
+  draw(pass: GPURenderPassEncoder | GPURenderBundleEncoder, frame: GPUBindGroup, offsets: number[], group: GPUBindGroup, v: CarView, formats: GPUTextureFormat[], o: PipeOptions = {}) {
     pass.setBindGroup(0, frame, offsets); pass.setBindGroup(1, group);
     for (const name of v.sets) {
-      const s = this.sets.get(name), hurt = this.hurt?.on ? this.hurt : null, bent = name === 'exterior' ? hurt : null, walls = name === 'cabin' ? hurt?.cabin : null; if (!s) continue; pass.setBindGroup(2, s.group); pass.setVertexBuffer(0, walls?.vb ?? s.vb); pass.setIndexBuffer(walls?.ib ?? s.ib, 'uint32'); const has = s.nodes.some(n => n.meta.draws.some(x => (x.lod ?? 0) === v.lod)), lod = has ? v.lod : 0;
+      const s = this.sets.get(name), hurt = this.hurt?.on ? this.hurt : null, bent = name === 'exterior' ? hurt : null, walls = name === 'cabin' ? hurt?.cabin : null; if (!s) continue; pass.setBindGroup(2, this.paint.get(name)?.group ?? s.group); pass.setVertexBuffer(0, walls?.vb ?? s.vb); pass.setIndexBuffer(walls?.ib ?? s.ib, 'uint32'); const has = s.nodes.some(n => n.meta.draws.some(x => (x.lod ?? 0) === v.lod)), lod = has ? v.lod : 0;
       for (const kind of v.kinds) { let set = false; for (const n of s.nodes) if (!bent || n.meta.name !== 'body' && !bent.lost.has(n.meta.name)) for (const x of n.meta.draws) { if ((kind === 'print' ? x.kind !== 'glass' : x.kind !== kind) || (x.lod ?? 0) !== lod || (v.hero && x.hero === 0) || v.without?.some(w => x.name?.startsWith(w))) continue; if (!set) { pass.setPipeline(this.pipe(kind, formats, { ...o, blend: kind === 'glass' })); set = true; } const id = n.id | (((x.index ?? 0) & 255) << 8), more = x.name && walls?.more.get(x.name); pass.drawIndexed(x.count, 1, x.first, 0, id); if (more) pass.drawIndexed(more[1], 1, more[0], 0, id); } }
       bent?.draw(pass, v, lod, formats, o);
     }

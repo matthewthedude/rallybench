@@ -12,10 +12,10 @@ struct PaneOut { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location
 /** Seen from outside: forest and sky in the glass, bent by the drops; the cabin shines through. */
 @vertex fn shell_vertex(@location(0) q: vec4f, @location(3) uv: vec2f) -> PaneOut { var o: PaneOut; o.p = PANE_LO + PANE_SIZE * q.xyz; o.rel = to_world(o.p - C.cam); o.pos = V.viewProj * vec4f(o.rel, 1); o.uv = uv; return o; }
 @fragment fn shell_fragment(i: PaneOut) -> @location(0) vec4f {
-  let v = normalize(C.cam - i.p); let m = ws_plane(i.uv); let N = ws_n(m); let w = glass_water(i.uv); let n = normalize(N - ws_ex(m) * w.slope.x - ws_ey(m) * w.slope.y); if (dot(N, v) < 0) { return vec4f(0, 0, 0, .1); }
+  let v = normalize(C.cam - i.p); let m = ws_plane(i.uv); let N = ws_n(m); let w = glass_water(i.uv); let n = normalize(N - ws_ex(m) * w.slope.x - ws_ey(m) * w.slope.y); if (dot(N, v) < 0) { return vec4f(0, 0, 0, .1) * veil(); }
   let NoV = max(dot(n, v), .05); let f = fresnel1(.04, NoV) * 1.6; var c = outside_mirror(reflect(-v, n), .015 + .12 * w.mist) * sat(f + .03 * w.mist);
   if (C.sun > 0) { let NoL = dot(n, C.sunDir); if (NoL > 0) { c += C.sunColor * C.sun * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy) * f * ggx(sat(dot(n, normalize(C.sunDir + v))), NoL, NoV, .07); } }
-  return vec4f(c, 1 - (1 - sat(f)) * (.90 - .12 * w.mist));
+  return vec4f(c, 1 - (1 - sat(f)) * (.90 - .12 * w.mist)) * veil();
 }
 
 // ---------------------------------------------------------------- broken: up to four stars, their cracks as thin sheets inside of the glass (src/rain/cracks.ts makes them), a hard blow sends them through the whole pane. The glass between them stays clear. Then it is out
@@ -90,10 +90,10 @@ fn rim(i: PaneOut, m: vec2f, mx: vec2f, my: vec2f, d: vec3f, n: vec3f, plain: ve
 }
 @fragment fn shell_broken(i: PaneOut) -> @location(0) vec4f {
   let v = normalize(C.cam - i.p); let m = ws_plane(i.uv); let pixel = .5 * (length(dpdx(m)) + length(dpdy(m))); let N = sunk_normal(m, i.slope); if (B.out > .5 && ws_inset(m) > RIM) { discard; } let g = rest(m, pixel); if (!g.there) { discard; }
-  if (dot(N, v) < 0) { return vec4f(0, 0, 0, .1); } let w = glass_water(i.uv); let lean = lean_at(m) * .06 + g.lean * .05; let n = normalize(N - ws_ex(m) * (w.slope.x + lean.x) - ws_ey(m) * (w.slope.y + lean.y));
+  if (dot(N, v) < 0) { return vec4f(0, 0, 0, .1) * veil(); } let w = glass_water(i.uv); let lean = lean_at(m) * .06 + g.lean * .05; let n = normalize(N - ws_ex(m) * (w.slope.x + lean.x) - ws_ey(m) * (w.slope.y + lean.y));
   let NoV = max(dot(n, v), .05); let f = fresnel1(.04, NoV) * 1.6; var c = outside_mirror(reflect(-v, n), select(.05, .3, B.crazed >= 0) + .12 * w.mist) * sat(f + .03 * w.mist); var sun = 0.0; let NoL = dot(n, C.sunDir); if (C.sun > 0 && NoL > 0) { sun = NoL * sun_visible(i.rel, vec3f(0), i.pos.xy) * C.sun; c += C.sunColor * sun * f * ggx(sat(dot(n, normalize(C.sunDir + v))), NoL, NoV, .07); }
-  let e = glassy(outside_mirror(N, 1.0)) + C.sunColor * sun * .3; var a = 1 - (1 - sat(f)) * (.90 - .12 * w.mist); if (g.crumb) { return vec4f(e * CRUMB_GREEN * mix(.32 * g.grain, .70, g.line), .8); }
-  let p = crushed(m, e * .9); return vec4f(c * (1 - p.a) + p.rgb, 1 - (1 - a) * (1 - p.a));
+  let e = glassy(outside_mirror(N, 1.0)) + C.sunColor * sun * .3; var a = 1 - (1 - sat(f)) * (.90 - .12 * w.mist); if (g.crumb) { return vec4f(e * CRUMB_GREEN * mix(.32 * g.grain, .70, g.line), .8) * veil(); }
+  let p = crushed(m, e * .9); return vec4f(c * (1 - p.a) + p.rgb, 1 - (1 - a) * (1 - p.a)) * veil();
 }
 
 struct PieceIn { @location(0) ends: vec4f, @location(1) a: vec4f /* way of the crack up to here, gap here and there, bend here */, @location(2) b: vec4f /* bend there, depth of the sheet, seed, star */ }
@@ -132,11 +132,11 @@ fn sheet(i: PieceOut, N: vec3f, pixel: f32) -> Sheet {
   light = glassy(mix(light, e + C.sunColor * (s * .25), q.powder)); let refl = min((.045 + .96 * pow(1 - c, 5.0)) * 1.25, 1.0); return vec4f(light * GLASS_TINT * ((1 - refl) * q.mirror) + e * CRUMB_GREEN * (.07 * q.dark), min(q.mirror + q.dark, 1.0));
 }
 @fragment fn crack_shell_fragment(i: PieceOut) -> @location(0) vec4f {
-  let N = ws_n(i.m); let mx = dpdx(i.m); let my = dpdy(i.m); let ax = dpdx(i.at.x); let ay = dpdy(i.at.x); let foot = length(vec2f(ax, ay)); if (i.star > 7u) { if (dot(i.p - C.cam, N) > 0) { discard; } return rope(i, glassy(outside_mirror(N, 1.0)) + C.sunColor * (C.sun * .25 * sun_visible(i.rel, vec3f(0), i.pos.xy)), mx, my, ax, ay); }
+  let N = ws_n(i.m); let mx = dpdx(i.m); let my = dpdy(i.m); let ax = dpdx(i.at.x); let ay = dpdy(i.at.x); let foot = length(vec2f(ax, ay)); if (i.star > 7u) { if (dot(i.p - C.cam, N) > 0) { discard; } return rope(i, glassy(outside_mirror(N, 1.0)) + C.sunColor * (C.sun * .25 * sun_visible(i.rel, vec3f(0), i.pos.xy)), mx, my, ax, ay) * veil(); }
   let q = sheet(i, N, foot); if (q.mirror + q.dark < .004) { discard; } let d = normalize(i.p - C.cam); let c = dot(d, N); if (c > -.02) { discard; } let dt = (d - N * c) / 1.52; let inside = dt - N * sqrt(1 - dot(dt, dt)); let r = reflect(inside, q.wall); let e = outside_mirror(N, 1.0); let out = dot(r, N); let t = (r - N * out) * 1.52; let s2 = dot(t, t);
   var light = e * .7; var s = 0.0; if (C.sun > 0) { s = sun_visible(i.rel, vec3f(0), i.pos.xy) * C.sun; } if (out > 0 && s2 < 1) { let dir = t + N * sqrt(1 - s2); light = mix(light, outside_mirror(dir, .1) * 1.2, .6); if (s > 0) { light += C.sunColor * (s * .35 * exp(-(1 - dot(dir, C.sunDir)) * 40.0)); } }
   // from some metres away a crack is much thinner than a pixel, but it shines: there it stays a thin white line. Seen along the pane it gets no brighter, only closer to the next one
-  let away = foot * clamp(-1.25 * c, .15, 1.0);   light = mix(glassy(light), glassy(e) + C.sunColor * (s * .25), max(q.powder, .8 * smoothstep(1.5, 5.0, away))) * mix(.6, 1.0, clamp(-1.6 * c, 0.0, 1.0)); let share = 1 - exp(-q.mirror * (.9 + 1.9 * away)); return vec4f(light * share, min(share + q.dark * .3, 1.0));
+  let away = foot * clamp(-1.25 * c, .15, 1.0);   light = mix(glassy(light), glassy(e) + C.sunColor * (s * .25), max(q.powder, .8 * smoothstep(1.5, 5.0, away))) * mix(.6, 1.0, clamp(-1.6 * c, 0.0, 1.0)); let share = 1 - exp(-q.mirror * (.9 + 1.9 * away)); return vec4f(light * share, min(share + q.dark * .3, 1.0)) * veil();
 }
 
 // ---------------------------------------------------------------- crumbs of the pane on top of the dashboard and in the gutter in front of the glass: each falls once, in the time that it takes, and stays there. Twelve of them hang together now and then.

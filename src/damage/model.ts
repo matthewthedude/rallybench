@@ -3,6 +3,7 @@ import { displace, deepest } from './field.ts';
 import { centreOf, HOLDS, INFO, infoOf, SITS_ON } from './parts.ts';
 import { COUNT, FIRST_LAMP, FIRST_PANE, ID, newTouch, type Burst, type DamageState, type Dent, type Fate, type Launch, type Made, type Mover, type Star, type Touch } from './types.ts';
 import type { CarEvent } from '../types.ts';
+import { OTHER } from '../physics/meet.ts';
 
 /** Speed that a contact takes away in one step without hurting anything: the car leans on something or lies there. */
 const REST = .035;
@@ -60,7 +61,7 @@ export class Damage implements DamageState {
   // ---------------------------------------------------------------- the car touches something
   touch(q: Touch, t: number, c: Mover) {
     const ground = q.solid < 0; if (!ground) q = this.edge(q); const key = ground ? -1 - (q.x > .3 ? 2 : q.x < -.3 ? 1 : 0) - 3 * (q.y > .9 ? 3 : q.y > 0 ? 2 : q.y > -.9 ? 1 : 0) - 12 * (q.z > .7 ? 1 : 0) : q.solid; let o = this.open.get(key);
-    if (!o || t - o.last > PAUSE) { o = { solid: q.solid, made: ground ? 'earth' : MADE[this.solids[q.solid]?.type] ?? 'wood', last: t, press: null, at: -1, sum: 0, px: q.x, py: q.y, pz: q.z }; this.open.set(key, o); }
+    if (!o || t - o.last > PAUSE) { o = { solid: q.solid, made: ground ? 'earth' : q.solid >= OTHER ? 'car' : MADE[this.solids[q.solid]?.type] ?? 'wood', last: t, press: null, at: -1, sum: 0, px: q.x, py: q.y, pz: q.z }; this.open.set(key, o); }
     let b = this.blow; if (!b || t - b.last > PAUSE || t - b.t0 > LONG) { for (let i = 0; i < this.load.length; i++) this.borne[i] += i === ID.windscreen ? torn(this.load[i]) : this.load[i] ** 2; this.load.fill(0); b = this.blow = { t0: t, last: t, vx: this.wx, vy: this.wy, vz: this.wz, x: 0, y: 0, z: 0 }; }
     const R = c.R, nx = R[0] * q.nx + R[3] * q.ny + R[6] * q.nz, ny = R[1] * q.nx + R[4] * q.ny + R[7] * q.nz, nz = R[2] * q.nx + R[5] * q.ny + R[8] * q.nz, dv = Math.max(0, q.dv - REST), slide = Math.hypot(q.sx, q.sy, q.sz), into = Math.max(0, -this.wx * nx - this.wy * ny - this.wz * nz), smash = ground ? 0 : (SMASH[this.solids[q.solid]?.type] ?? 0) * into;
     let j = this.jerk; if (!j || t - j.t > SUDDEN) j = this.jerk = { t, x: 0, y: 0, z: 0 }; const felt = j.x * j.x + j.y * j.y + j.z * j.z > FELT * FELT; j.x += q.nx * dv; j.y += q.ny * dv; j.z += q.nz * dv; if (!felt && j.x * j.x + j.y * j.y + j.z * j.z > FELT * FELT) this.jerks.push(j);

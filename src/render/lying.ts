@@ -21,9 +21,10 @@ export function cut(points: readonly ArrayLike<number>[]): Boxes {
 
 export class Lying {
   private pipe: GPURenderPipeline | null = null; private uniform: GPUBuffer; private vb: GPUBuffer; private ib: GPUBuffer; private group: GPUBindGroup; private layout: GPUBindGroupLayout; private carpet = new Float32Array(ROW * ROW * 3); private slot = new Float32Array(SLOT); private floors: StageFloor[] = []; private were: (Float64Array | undefined)[] = []; private boxes: (Boxes | undefined)[] = []; private seen = new Uint8Array(FIRST_LAMP);
-  constructor(private gpu: Gpu) {
-    const d = gpu.device, U = GPUBufferUsage, at: number[] = []; for (let y = 0; y < CELLS; y++) for (let x = 0; x < CELLS; x++) { const a = y * ROW + x; at.push(a, a + 1, a + ROW, a + ROW, a + 1, a + ROW + 1); } this.ib = bufferOf(d, new Uint16Array(at), U.INDEX, 'shade of lost parts'); this.vb = d.createBuffer({ size: FIRST_LAMP * this.carpet.byteLength, usage: U.VERTEX | U.COPY_DST, label: 'shade of lost parts' }); this.uniform = d.createBuffer({ size: FIRST_LAMP * SLOT * 4, usage: U.UNIFORM | U.COPY_DST, label: 'shade of lost parts' });
-    this.layout = layoutOf(gpu, 'shade of lost parts', [entry.uni(0, false, 3)]); this.group = d.createBindGroup({ layout: this.layout, label: 'shade of lost parts', entries: [{ binding: 0, resource: { buffer: this.uniform } }] });
+  /** like: the same for the parts of a second car, with the pipeline of this one */
+  constructor(private gpu: Gpu, like?: Lying) {
+    const d = gpu.device, U = GPUBufferUsage, at: number[] = []; this.pipe = like?.pipe ?? null; for (let y = 0; y < CELLS; y++) for (let x = 0; x < CELLS; x++) { const a = y * ROW + x; at.push(a, a + 1, a + ROW, a + ROW, a + 1, a + ROW + 1); } this.ib = bufferOf(d, new Uint16Array(at), U.INDEX, 'shade of lost parts'); this.vb = d.createBuffer({ size: FIRST_LAMP * this.carpet.byteLength, usage: U.VERTEX | U.COPY_DST, label: 'shade of lost parts' }); this.uniform = d.createBuffer({ size: FIRST_LAMP * SLOT * 4, usage: U.UNIFORM | U.COPY_DST, label: 'shade of lost parts' });
+    this.layout = like?.layout ?? layoutOf(gpu, 'shade of lost parts', [entry.uni(0, false, 3)]); this.group = d.createBindGroup({ layout: this.layout, label: 'shade of lost parts', entries: [{ binding: 0, resource: { buffer: this.uniform } }] });
   }
   async load(frame: GPUBindGroupLayout) {
     const d = this.gpu.device, module = shader(d, `${SHARED}\nconst SLICES = ${SLICES}; const PARTS = ${FIRST_LAMP}; const ROW = ${ROW}u;\n${code}`, 'shade of lost parts'); this.pipe = await d.createRenderPipelineAsync({

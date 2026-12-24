@@ -69,6 +69,8 @@ fn beside_lamps(rel: vec3f, n: vec3f, soft: f32) -> vec3f {
   let l = -(F.carX * d.x + F.carY * d.y + F.carZ * d.z) / far; let g = max(mix(dot(n, l), .5, soft * .6), 0) * .31830989 / d2;
   if (ahead) { return BESIDE_WARM * (g * 2 * (beside_beam(d, 0) + beside_beam(d, 1))); } return BESIDE_RED * (g * 2 * beside_tail() * max(-d.y / far, 0));
 }
+/** What the lamps of the other car send to a car, for the normal n: only in a race (two.ts). */
+fn beside_other(rel: vec3f, n: vec3f) -> vec3f { return vec3f(0); }
 
 // ---- the burning front lamps themselves: a reflector behind ribbed glass. Only for fragment shaders.
 /** Light of the lens at p (car space) towards the eye (unit vector in car space). The nearer the eye is to the beam, the brighter the hot place on the reflector, which wanders with the eye; around it one sees the dim ribbed glass. */

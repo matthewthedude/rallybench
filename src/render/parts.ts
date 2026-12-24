@@ -5,6 +5,7 @@ import type { FilmLook } from './post/looks';
 import type { ScatterView } from './scatter';
 import type { CarEvent, CarState } from '../types';
 import type { DamageNow } from '../damage/types';
+import type { Broken, Past } from '../fx/steam';
 
 /** Everything a frame depends on. */
 export interface FrameInput {
@@ -31,13 +32,22 @@ export interface FrameInput {
   state?: CarState | null; events?: readonly CarEvent[];
   /** what is bent and broken, and the moment of it that is to be seen (seconds on the tape; runs backwards in a replay that is wound back). none = the car is whole */
   damage?: DamageNow | null;
+  /** where the car was before, on the same clock: its smoke stays in the air there. none = as if it had always moved as it does now */
+  past?: Past | null;
+  /** more cars whose engine may steam (fx/steam.ts) */
+  others?: readonly Broken[] | null;
   /** the car of the best run: car space to world, its state, how clearly it may be seen 0 … 1 */
   ghost?: { car: Mat4; state: CarState; show: number } | null;
+  /** online race: the car of the opponent, his blows and dents, how clearly it may be seen 0 … 1 */
+  rival?: RivalInput | null;
   /** the camera has jumped: forget the pictures of the past */
   cut?: boolean;
   /** lens, film stock and print (default: HERO in the cockpit, OUTSIDE elsewhere); strength of the grain, 1 = film; how much the exposure follows the light, 1 = film */
   look?: Readonly<FilmLook>; grain?: number; autoExposure?: number;
 }
+
+/** The car of the opponent in one picture. `sd` is the place on the stage as it was baked, `jumped`: it has been put somewhere else. */
+export interface RivalInput { car: Mat4; state: CarState; events: readonly CarEvent[]; damage: DamageNow | null; sd: [number, number]; show: number; jumped: boolean; past?: Past | null }
 
 export type ViewTarget = 'main' | 'mirror' | 'cube' | 'shadow';
 export interface WorldView {

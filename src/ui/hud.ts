@@ -1,4 +1,5 @@
 /** Everything that lies on the picture during the drive. update() only moves things and switches classes; texts change a few times per corner. */
+import type { RaceView } from '../game/race';
 import type { HudState } from '../types';
 import { ledsOn } from './dash';
 import { Counter, Digits } from './digits';
@@ -7,6 +8,7 @@ import { Flag, Txt, h, markup } from './dom';
 import { bend } from './drawings';
 import { clock, delta, distance, speed, type Units } from './format';
 import type { Place, StageMap } from './map';
+import { RaceLine } from './race';
 import { hint } from './widgets';
 
 const DARK = 10, REV0 = 2000, REV1 = 5200;                                                              // rev bar: 10 plain segments up to the first shift light, then the 10 lights of the dash
@@ -20,6 +22,8 @@ export class Hud {
   units: Units = 'km/h';
   /** the player holds a gamepad: the texts name its buttons */
   pad = false;
+  /** the opponent of an online race */
+  race: RaceView | null = null; private line2: RaceLine | null = null; private dot: HTMLElement | null = null;
   // time
   private time = new Counter('9:59.9'); private pen = new Txt(); private penOn: Flag; private bestLine = h('div', 'best'); private best = new Txt(); private noBest = new Flag(this.bestLine, 'none'); private split = h('div', 'split'); private sName = new Txt(); private sTime = new Txt(); private sDelta = new Txt(); private sOn = new Flag(this.split, 'on'); private sFast = new Flag(this.split, 'fast'); private seen = 0; private lineEnd = -1; private before = 0; private fined = 0;
   // speed, gear, revs
@@ -49,6 +53,11 @@ export class Hud {
     this.map.querySelector('svg')?.remove(); this.map.prepend(markup(`<svg viewBox="-10 -10 ${(MAP + 20).toFixed(1)} ${(H + 20).toFixed(1)}" style="width:${(MAP + 20) / 100}rem;height:${((H + 20) / 100).toFixed(3)}rem"><path class="under" d="${m.path(k, 0, m.length)}"/><path class="out" d="${m.path(k, m.finish, m.length)}"/><path class="line" d="${m.path(k, 0, m.finish)}"/><path class="done"/>${t}</svg>`)); this.done = this.map.querySelector('.done'); this.lastS = this.doneAt = -1;
   }
 
+  /** The opponent: a line below the clock and a second dot on the map. */
+  private duel(v: RaceView, s: HudState) {
+    if (!this.line2) { this.line2 = new RaceLine(); const st = this.el.querySelector('.stage')!; st.classList.add('two'); st.append(this.line2.el); this.dot = h('i', 'car his'); this.map.insertBefore(this.dot, this.car); } this.line2.update(v, s.time, s.phase === 'drive');
+    if (this.stage) { const k = MAP / this.stage.w / 100; this.stage.at(v.progress * this.stage.length, this.pos); this.dot!.style.transform = `translate(${(this.pos.x * k).toFixed(4)}rem,${(this.pos.y * k).toFixed(4)}rem)`; this.dot!.style.opacity = v.left ? '0' : ''; }
+  }
   /** Somebody pressed a key or moved the mouse: the replay shows its keys again. */
   touch() { this.touched = performance.now(); }
 
@@ -58,7 +67,7 @@ export class Hud {
   /** rate = speed of the replay: less than 1 in slow motion, 0 while it is held, ±4 while it is wound */
   update(s: HudState, rate = 1) {
     const drive = s.phase === 'drive', go = s.phase === 'countdown', end = s.phase === 'finish';
-    if (s.phase === 'replay') { const on = performance.now() - this.touched < 5000; this.rOn.set(on); if (on) { this.rTime.set(clock(s.time, 1, true)); this.rRate.set(!rate ? 'Held' : Math.abs(rate) > 1 ? `${rate < 0 ? '−' : ''}${Math.round(Math.abs(rate))}×` : rate < .9 ? 'Slow motion' : ''); } return; } this.rOn.set(false);
+    if (s.phase === 'replay') { const on = performance.now() - this.touched < 5000; this.rOn.set(on); if (on) { this.rTime.set(clock(s.time, 1, true)); this.rRate.set(!rate ? 'Held' : Math.abs(rate) > 1 ? `${rate < 0 ? '−' : ''}${Math.round(Math.abs(rate))}×` : rate < .9 ? 'Slow motion' : ''); } return; } this.rOn.set(false); if (this.race) this.duel(this.race, s);
     if (s.time < this.before) this.lineEnd = this.backEnd = -1; this.before = s.time;                     // a new run
     // start: the clock says GO for another second, the first pace note takes its place
     if (go) this.open = s.countdown <= 1; else if (!drive || s.time > .9) this.open = false; this.start.set(go ? s.countdown : this.open ? 0 : null); this.kOn.set(go);

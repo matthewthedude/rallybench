@@ -18,7 +18,7 @@ const PATIENCE = 6000;
 const REMOVE = 'Remove my times from the world table';
 const TURN = [hint('', 'letter', 'Stick'), hint('', 'next', 'A'), hint('', 'delete', 'X'), hint('', 'done', 'B')];
 
-export interface EntryEvents { /** a finished name, and the form is done */ save(name: string): void; /** the big sign was used and everything is there */ go(): void; back(): void }
+export interface EntryEvents { /** what stands on the big sign, else "Start stage" */ text?: string; /** a finished name, and the form is done */ save(name: string): void; /** the big sign was used and everything is there */ go(): void; back(): void }
 
 export class EntryForm {
   readonly name = 'entry'; readonly el: HTMLElement; readonly field: Letters;
@@ -37,7 +37,7 @@ export class EntryForm {
   private big(): HTMLElement {
     const text = h('span'), e = this.asks ? h('a', 'go', sign(815, 96), text) : h('button', 'go', sign(this.first ? 420 : 300, 96), text);
     if (e instanceof HTMLAnchorElement) { e.href = AUTHOR.follow; e.target = '_blank'; e.rel = 'noopener'; text.append(markup(LOGO), `Follow ${AUTHOR.name} to drive`); e.addEventListener('click', () => this.left()); e.addEventListener('auxclick', () => this.left()); }
-    else { e.type = 'button'; text.append(this.first ? 'Start stage' : 'Save'); e.addEventListener('click', () => this.enter()); }
+    else { e.type = 'button'; text.append(this.first ? this.on.text ?? 'Start stage' : 'Save'); e.addEventListener('click', () => this.enter()); }
     e.addEventListener('pointermove', () => this.select(1)); return e;
   }
   /** The name that counts: what is written, or the neutral one when nothing is. '' = not finished */

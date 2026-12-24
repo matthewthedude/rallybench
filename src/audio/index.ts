@@ -5,14 +5,17 @@
  *   once: audio.setSolids(track.solids);                                   what the car can run into: wood, stone, metal
  *   every picture: audio.update(car, events, weather, view, dt, damage);   no call for a third of a second = silence
  *
+ *   an online race: load(…, true), then every picture after update(): audio.opponent(car, events, view, dt, damage), null = nobody
+ *
  * A replay needs nothing more: the clock of the car (car.t) tells when it is held, when it winds (both silent) and when it runs in slow motion (everything gets slower and deeper together). */
 import type { CarEvent, CarState, Weather } from '../types.ts';
 import type { DamageNow } from '../damage/types.ts';
 import { loadPack, parsePack } from '../core/pack.ts';
 import { type Clips, unpackClips } from './clips.ts';
-import { BEEPS, Controls, type AudioView } from './controls.ts';
+import { BEEPS, C as COL, Controls, type AudioView } from './controls.ts';
 import { SR } from './dsp.ts';
 import type { SoundArrays, SoundData, SoundMeta } from './kit.ts';
+import { reach, share } from './pair.ts';
 import type { ToWorklet } from './worklet.ts';
 import workletUrl from './worklet.ts?worker&url';
 
@@ -26,24 +29,28 @@ export async function loadSound(url: string, onProgress?: (part: number) => void
 /** Reads crash.pack. The browser decodes Opus without a click, too. */
 export const loadClips = (bytes: Uint8Array): Promise<Clips> => unpackClips(bytes, async ogg => (await new OfflineAudioContext(1, 1, SR).decodeAudioData(ogg.slice().buffer as ArrayBuffer)).getChannelData(0));
 /** Adds the synthesiser to an audio context (also to an OfflineAudioContext). Resolves when it is ready to play. */
-export async function addSynth(ctx: BaseAudioContext, data: SoundData): Promise<{ node: AudioWorkletNode; ready: Promise<void> }> {
-  await ctx.audioWorklet.addModule(workletUrl); const node = new AudioWorkletNode(ctx, 'rally-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] }), ready = new Promise<void>((ok, bad) => { node.port.onmessage = e => { if (e.data.ready) ok(); else if (e.data.error) bad(new Error(e.data.error)); }; }); node.port.postMessage({ data } satisfies ToWorklet); return { node, ready };
+export async function addSynth(ctx: BaseAudioContext, data: SoundData, two = false): Promise<{ node: AudioWorkletNode; ready: Promise<void> }> {
+  await ctx.audioWorklet.addModule(workletUrl); const node = new AudioWorkletNode(ctx, 'rally-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] }), ready = new Promise<void>((ok, bad) => { node.port.onmessage = e => { if (e.data.ready) ok(); else if (e.data.error) bad(new Error(e.data.error)); }; }); node.port.postMessage({ data, two } satisfies ToWorklet); return { node, ready };
 }
+
+/** The rain falls on the own car only. */
+const DRY: Weather = { rain: 0, sun: 0, sunAzimuth: 0, sunElevation: 0, fog: 1, sky: 1 };
 
 export class GameAudio {
   /** null until load(); state of the browser's audio */ context: AudioContext | null = null;
   /** the synthesiser in it (to connect a meter) */ get output(): AudioNode | null { return this.node; }
-  private data: SoundData | null = null; private clips: Promise<Clips | null> | null = null; private node: AudioWorkletNode | null = null; private making: Promise<void> | null = null; private controls = new Controls(); private time = 0; private paused = false; private sleep = 0; private wanted = false; private held = false;
+  private data: SoundData | null = null; private clips: Promise<Clips | null> | null = null; private node: AudioWorkletNode | null = null; private making: Promise<void> | null = null; private controls = new Controls(); private time = 0; private paused = false; private sleep = 0; private wanted = false; private held = false; private his: Controls | null = null; private hush = true;
 
-  /** base = folder of the assets ("assets/"). `bytes`, `crash` = content of audio/audio.pack and audio/crash.pack when somebody else loads them. */
-  async load(base: string, onProgress?: (part: number) => void, bytes?: Uint8Array, crash?: Promise<Uint8Array>): Promise<void> {
+  /** base = folder of the assets ("assets/"). `bytes`, `crash` = content of audio/audio.pack and audio/crash.pack when somebody else loads them. two = an online race. */
+  async load(base: string, onProgress?: (part: number) => void, bytes?: Uint8Array, crash?: Promise<Uint8Array>, two = false): Promise<void> {
     this.clips = (crash ?? fetch(base + 'audio/crash.pack').then(async r => new Uint8Array(await r.arrayBuffer()))).then(loadClips).catch(e => { console.warn('crashes stay silent:', String(e)); return null; });
     const d = this.data = await loadSound(base + 'audio/audio.pack', onProgress, bytes), C = this.controls; C.open = d.arrays.open.data as Float32Array; C.openStep = d.meta.openStep; C.patch = d.arrays.patch.data as Uint8Array;
+    if (two) { const H = this.his = new Controls(); H.other = true; H.open = C.open; H.openStep = C.openStep; H.patch = C.patch; }
     // an audio context may exist before the first click, it only has to wait; the synthesiser is built meanwhile (half a second in the audio thread)
     try { await this.make(); } catch { this.context = null; this.making = null; /* start() tries again */ }
   }
   private make() {
-    return this.making ??= (async () => { const c = this.context = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' }), { node, ready } = await addSynth(c, this.data!); this.node = node; ready.catch(e => console.warn('sound:', e.message)); node.connect(c.destination); if (this.paused) this.send({ pause: true }); this.clips?.then(clips => { if (clips) { this.send({ clips }); this.clips = null; } }); })();
+    return this.making ??= (async () => { const c = this.context = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' }), { node, ready } = await addSynth(c, this.data!, !!this.his); this.node = node; ready.catch(e => console.warn('sound:', e.message)); node.connect(c.destination); if (this.paused) this.send({ pause: true }); this.clips?.then(clips => { if (clips) { this.send({ clips }); this.clips = null; } }); })();
   }
   private send(m: ToWorklet) { this.node?.port.postMessage(m); }
 
@@ -59,6 +66,12 @@ export class GameAudio {
     // a replay that is held or winds is silent: no engine that hums the same note for ever
     if (C.still !== this.held) { this.held = C.still; this.send({ pause: this.held }); } if (this.held) { C.events.length = 0; return; }
     this.send({ row: C.row.slice(), events: C.events.length ? Float32Array.from(C.events) : null, time: this.time }); C.events.length = 0;
+  }
+
+  /** The car of the opponent, after update(). view as for the own car, but with the way to his; null = nobody to be heard. */
+  opponent(car: CarState | null, events: readonly CarEvent[], view: AudioView | null, dt: number, damage: DamageNow | null = null) {
+    const H = this.his, own = this.controls; if (!H) return; const x = own.row, stands = x[COL.still] > .5, hear = !!car && !!view && view.distance < reach(stands) && this.wanted && !this.paused && !this.held && dt > 0 && this.context?.state === 'running'; if (hear) { H.solids = own.solids; H.volumes = own.volumes; H.update(car, events, DRY, view, dt, damage); } else H.reset();
+    const hush = !hear || H.still; if (hush !== this.hush) { this.hush = hush; this.send({ hush }); } if (!hush) this.send({ his: H.row.slice(), events: H.events.length ? Float32Array.from(H.events) : null, time: this.time, closed: x[COL.inside] * Math.max(0, 1 - .4 * (x[COL.holeL] + x[COL.holeR])), gain: share(view.distance, stands) }); H.events.length = 0;
   }
 
   /** 0 … 1 each. master .8 = loudness of the film; 0 = silent. */

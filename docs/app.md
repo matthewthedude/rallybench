@@ -46,6 +46,7 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 
 | Parameter | Meaning |
 |---|---|
+| `race=CODE` | the page of an [online race](race.md): wide stage, two cars, room with this code. Anything that is no code gives the wide stage without a connection, for tests: `race=test&test=1` |
 | `film=1…560` | frame of the main shot: camera and car of the film, time stands still, 40 pictures, then `window.__ready` |
 | `shot=NAME&f=N` | the other shots: `front side wheel rear hairpin jump drone final` |
 | `mb=1` | motion blur; with `film=` the drive runs up to that frame |
@@ -71,7 +72,10 @@ Unless it says otherwise, they need the development server (or `BASE=` address o
 * `node test/pace.test.ts` (no server, no browser): the speed control with a pretended graphics card, heavy places and other programs that take their share.
 * `node tools/drive.mjs [stage keys sizes tabs pad pages memory]`: a robot with real key events plays from the menu to the finish and back, tries wild keys, sizes of the window, other tabs, a gamepad that is pulled out, missing WebGPU, missing files, a lost driver, five restarts. Pictures in `shots/app/`, exit code 1 when a check fails. `skip=1250` shortens the stage; `slow=6 "more=&step=40"` for a computer that draws only a few pictures a second.
 * `BUILD_DIR=… python tools/compare.py world 150 270`: film | game | difference with the same exposure and numbers per region.
+* `node tools/crash.mjs out=shots/crash what=cut,side net=100 look=own,chase`: accidents of two cars as contact sheets, see [race.md](race.md).
 * `node tools/manifest.mjs dist/assets`: part of the build, see below.
+
+One browser with WebGPU runs at a time on a computer, whoever comes later waits (`tools/browser.mjs`). Tests of pages without WebGPU ask for a `light` one and do not wait for it.
 
 ## Build
 

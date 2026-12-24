@@ -68,11 +68,15 @@ export const STOP: Shot = { name: 'stop', kind: 'stand', from: 1538, to: 9999, s
 export const stopFor = (v: number): Shot => ({ ...STOP, s: clamp(FINISH + 18 + v * v / 16.8, STOP.s!, 1603) });
 /** Cameras that fit everywhere, and the slow look at the car on the start line: x, y, z in car space, moving by d2, lead2, h2 in two seconds. It looks ahead: behind the start the land ends. */
 export const CHASE: Shot = { name: 'chase', kind: 'chase', from: 0, to: 0, fov: 60 }, CABIN: Shot = { name: 'cabin', kind: 'cockpit', from: 0, to: 0, fov: 66 }, LINE: Shot = { name: 'line', kind: 'line', from: 0, to: 0, x: 2.5, y: -5.0, z: .58, d2: -.5, h2: .18, lead2: 1.5, fov: 46, aim: [-.15, 1.0, .72] };
+/** The same before a race: from behind on both cars, on the way to the own one. For somebody who starts on the left, and on the right. */
+export const GRID: readonly Shot[] = [1, -1].map(k => ({ ...LINE, name: 'grid', x: 2.2 * k, y: -7.8, z: .62, d2: -1.3 * k, h2: .24, lead2: 1.7, aim: [1.2 * k, 3, .72] }));
 
 /** Behind the menu: the car stands in the dark wood, its lamps shine on the wet road and into the mist. Place of the car (s, d) and how far its front wheels are turned (-1 ... 1). */
 export const MENU = { s: 388, d: .25, steer: -.45 };
 /** The camera of the menu: x, y, z = middle of its slow way, and aim, in car space. */
 export const POSTER: Shot = { name: 'poster', kind: 'poster', from: 0, to: 0, x: -3.6, y: 8.4, z: .62, fov: 40, aim: [0, .4, .66] };
+/** The room of an online race: the same wood, two cars side by side, above them dark trees for the start list. Place of the own car, and how far behind and to the left of it the other one stands. */
+export const ROOM = { d: 1.45, behind: .9, left: 2.95, side: -.04 }, PAIR: Shot = { ...POSTER, name: 'pair', x: -4.2, y: 11.8, z: .78, aim: [0, .2, 1.98] };
 
 /** Place of the camera of a shot while the car is at s, d. Shots that are fixed to the car are not meant. The director of the replay uses it to look ahead. */
 export function shotPlace(T: Track, q: Shot, s: number, d: number, o: { x: number; y: number; z: number }) {
@@ -80,7 +84,7 @@ export function shotPlace(T: Track, q: Shot, s: number, d: number, o: { x: numbe
   if (q.kind === 'stand') { T.toWorld(q.s!, q.d!, o); o.z += q.h!; }
   else if (q.kind === 'drone') { const at = Math.max(s + mix(q.lead!, q.lead2, e), 1); T.toWorld(at, .3 + 1.7 * e, o); o.z = T.profile(at) + mix(q.h!, q.h2, e); }
   else if (q.kind === 'track') { const at = s + mix(q.lead!, q.lead2, u); T.toWorld(at, q.d!, o); o.z = T.profile(at) + q.h!; }
-  else { const at = clamp(s + mix(q.lead!, q.lead2, u), 1, T.length - 1); T.toWorld(at, clamp(d * .6 + (q.x ?? 0) * (1 - 1.6 * u), -2.3, 2.3), o); o.z = T.profile(at) + q.z!; }
+  else { const at = clamp(s + mix(q.lead!, q.lead2, u), 1, T.length - 1); T.toWorld(at, clamp(d * .6 + (q.x ?? 0) * (1 - 1.6 * u), T.side(-2.3), T.side(2.3)), o); o.z = T.profile(at) + q.z!; }
 }
 
 /** Follows x like something with weight. */
@@ -176,7 +180,7 @@ export class Cameras {
   /** Moves a camera place out of the trunks; as long as the car is on the road it keeps to the strip where nothing grows. The push comes quickly and goes slowly, so that a row of trees does not shake the picture. Result in w.x, w.y and sd. */
   private clear(c: CarState, x: number, y: number, dt: number, fresh: boolean, free = 0) {
     const w = this.w, T = this.track, x0 = x, y0 = y; let gx = 0, gy = 0; if (free > 0) { const k = this.arm(c, x, y); gx = c.x + (x - c.x) * k; gy = c.y + (y - c.y) * k; }
-    T.project(x, y, c.s, this.sd); const d = this.sd.d, m = 3.1 + 1.4 * Math.max(0, Math.abs(c.d) - 2.4); if (Math.abs(d) > m) {
+    T.project(x, y, c.s, this.sd); const d = this.sd.d, m = T.side(3.1) + 1.4 * Math.max(0, Math.abs(c.d) - T.side(2.4)); if (Math.abs(d) > m) {
       // not nearer to the car for that: along the road instead, at the same distance
       const r = Math.hypot(x - c.x, y - c.y), e = Math.sign(d) * m, along = Math.sqrt(Math.max(r * r - (e - c.d) ** 2, 0)), way = this.sd.s - c.s; T.toWorld(clamp(c.s + (way > .5 ? along : -along), 0, T.length), e, w); x = w.x; y = w.y;
     }

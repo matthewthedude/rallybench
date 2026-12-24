@@ -1,6 +1,6 @@
 /** Memory of a run: the tape for the replay and the ghost of the best run in the browser. */
 import type { CarEvent, CarState } from '../types.ts';
-import { lerpCar, loadCar, newCarState, storeCar, STATE_SIZE, turn } from '../physics/state.ts';
+import { between, lerpCar, loadCar, newCarState, storeCar, STATE_SIZE } from '../physics/state.ts';
 import { CAR } from '../physics/params.ts';
 
 /** Pictures per second on the tape. */
@@ -36,7 +36,7 @@ export class Ghost {
   static from(tape: Tape, t0: number, t1: number): Ghost { const n = Math.floor((t1 - t0) * HZ) + 2, d = new Float32Array(n * N), c = newCarState(); for (let i = 0; i < n; i++) { tape.at(t0 + i / HZ, c); d.set([c.x, c.y, c.z, c.yaw, c.pitch, c.roll, c.s, c.d, c.wheels[0].steer], i * N); } return new Ghost(d); }
   /** Fills a car state for the time t since the start. */
   at(t: number, o: CarState) {
-    const D = this.data, m = D.length / N, f = Math.min(Math.max(t * HZ, 0), m - 1.0001), i = Math.floor(f) * N, k = f - Math.floor(f), g = (q: number) => D[i + q] + (D[i + N + q] - D[i + q]) * k; o.t = t; o.x = g(0); o.y = g(1); o.z = g(2); o.yaw = D[i + 3] + turn(D[i + 3], D[i + N + 3]) * k; o.pitch = g(4); o.roll = g(5); o.s = g(6); o.d = g(7);
+    const D = this.data, m = D.length / N, f = Math.min(Math.max(t * HZ, 0), m - 1.0001), i = Math.floor(f) * N, k = f - Math.floor(f), g = (q: number) => D[i + q] + (D[i + N + q] - D[i + q]) * k; o.t = t; o.x = g(0); o.y = g(1); o.z = g(2); between({ yaw: D[i + 3], pitch: D[i + 4], roll: D[i + 5] }, { yaw: D[i + N + 3], pitch: D[i + N + 4], roll: D[i + N + 5] }, k, o); o.s = g(6); o.d = g(7);
     o.vx = (D[i + N] - D[i]) * HZ; o.vy = (D[i + N + 1] - D[i + 1]) * HZ; o.vz = (D[i + N + 2] - D[i + 2]) * HZ; o.speed = o.vx * Math.sin(o.yaw) + o.vy * Math.cos(o.yaw); for (let w = 0; w < 4; w++) { const q = o.wheels[w]; q.steer = w < 2 ? g(8) : 0; q.spinVel = o.speed / CAR.tyreR; q.spin = o.s / CAR.tyreR; q.contact = true; }
   }
   /** Time of the ghost at the place s, or null when it never came there. */

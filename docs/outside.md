@@ -59,6 +59,11 @@ The best run drives along as a car that one can look through. `game.ghost` is it
 - It costs .15 to .4 ms of a picture of 8 to 10 ms (12 m ahead, 1920 x 1080, preset high, RTX 4060 of a laptop, before it was lit by the air). On an Apple chip nothing could be measured: 0 ± .15 ms of 12.8.
 - Known limit: the mist is put on by depth, and the depth is that of the ghost. What shines through it in thick mist is a little too clear.
 
+## Two cars
+
+On the page of an [online race](race.md) the opponent has all of this too: shade, light of his lamps, tracks, wheels in motion, glow in the mist. `src/render/two.ts` writes the functions of `outside_light.wgsl` a second time for the car of the opponent (`F.other…` instead of `F.car…`); under the old name stand the two together. The strip of the tracks holds the marks of eight wheels.
+When the cars cannot touch, he fades where one would drive into the other, and a camera that stands inside or right behind him sees through him.
+
 ## Chase camera
 
 - Its place is always worked out from the car and the line of the road, never kept in the world. That is why the car cannot tremble in the picture, at any frame rate.

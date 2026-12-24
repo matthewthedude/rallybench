@@ -9,6 +9,7 @@ import { Grip, mixGrip, tyreForce } from './tyre.ts';
 import { Powertrain } from './powertrain.ts';
 import { Collider } from './collide.ts';
 import { asin, atan2, cos, exp, pow, sin } from './num.ts';
+import { carry } from './carry.ts';
 
 /** What reaches the car after the driving help. */
 export interface Controls {
@@ -31,6 +32,8 @@ const FOOT_S = .09, FOOT_D = .07;
 const DIG = .6;
 /** A car that lies on its side is brought back on its wheels: lever arm of its weight, m. */
 const RIGHT = .5;
+/** What the next step depends on besides the controls. Everything else is worked out anew in every step. */
+const KEPT = ['pos', 'vel', 'rot', 'q', 'acc', 'heave', 'heaveV', 'spin', 'spinV', 'bendX', 'bendY', 'load', 'useX', 'useY', 'soft', 'dirt', 'wet', 'bang', 's', 'd', 't', 'air', 'sinceHit', 'scrapeT', 'lifted', 'fall'], WHEEL = ['x', 'v'];
 
 export class Car {
   readonly p: CarParams; readonly track: Track; readonly drive: Powertrain; readonly body: Collider;
@@ -67,6 +70,12 @@ export class Car {
     const R = this.R, zb = (z[0] + z[1] + z[2] + z[3]) / 4, cy = this.p.cgY, cz = this.p.cgZ; this.pos[0] = x + R[3] * cy + R[6] * cz; this.pos[1] = y + R[4] * cy + R[7] * cz; this.pos[2] = zb + R[5] * cy + R[8] * cz;
     for (let k = 0; k < 3; k++) { this.vel[k] = R[3 + k] * v; this.rot[k] = 0; this.acc[k] = 0; } for (const a of [this.heave, this.heaveV, this.bendX, this.bendY, this.slipX, this.slipY, this.wet, this.bang, this.use, this.useX, this.useY]) a.fill(0); this.spinV.fill(v / this.p.tyreR); for (let i = 0; i < 4; i++) this.load[i] = this.rest[i] + this.p.cornerMass * G;
     { const D = this.drive; let gear = 1; while (gear < 6 && v / this.p.top[gear - 1] > .84) gear++; D.reset(Math.max(1050, v * D.ratioOf(gear) / this.p.tyreR * 30 / Math.PI), gear); } this.s = s; this.d = d; this.steerNow = 0; this.rim.set(); this.steer.fill(0); this.air = 0; this.lifted = false; this.fall = 0; this.sinceHit = 9; this.hit = 0; this.scrape = 0; this.body.moved();
+  }
+
+  /** The state of the car as numbers: written to a from place o on, or (read) taken over. Returns the place behind it. */
+  carry(a: Float32Array, o: number, read: boolean): number {
+    o = this.drive.carry(a, carry(this.rim, WHEEL, a, carry(this, KEPT, a, o, read), read), read); if (!read) return o;
+    const q = this.q, n = 1 / Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); for (let k = 0; k < 4; k++) q[k] *= n; this.matrix(); this.ws.fill(this.s); this.wd.fill(this.d); this.body.taken(); return o;
   }
 
   /** Attitude = Rz(−yaw) · Rx(pitch) · Ry(roll). */

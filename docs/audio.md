@@ -9,6 +9,7 @@ The sound of the film, made live: a turbocharged five-cylinder engine heard from
 | `src/audio/worklet.ts` | audio thread: hands rows to the synthesiser, blocks of 128 samples to the browser |
 | `src/audio/synth.ts` | the synthesiser: clock, mix, cabin, recorder, master. Runs in Node too |
 | `src/audio/engine.ts` | exhaust, intake, shaking of the block, gears, turbo, shots in the exhaust |
+| `src/audio/pair.ts` | two cars in an [online race](race.md): a second synthesiser for the opponent |
 | `src/audio/road.ts` | everything else: tyres, water, stones, suspension, wind, rain, wiper, scraping, forest |
 | `src/audio/crash.ts` | crashes: what is heard and when: blows, glass, parts that fall, what hangs loose afterwards |
 | `src/audio/clips.ts` | reads the recordings of the crashes and plays them |
@@ -57,6 +58,8 @@ Loudest .4 s of a blow while the car stands with its engine idling (which alone 
 
 *What hangs loose* accompanies the drive for minutes and stays behind the engine. A bonnet that is only held by its catch flutters and bangs in the wind, a bumper or a skirt drags over the road in gusts, never regularly: each adds 1 dB to the drive at most. Without a side window wind and engine come in, 1.5 dB more at 100 km/h. The radiator hisses for some seconds and then whispers. While nothing is broken all this is skipped, and the sound is the same to the last bit as without `crash.ts`.
 
+*Two cars.* In an online race a second synthesiser plays the car of the opponent, always from outside and from where he drives, with his own blows and gear changes. From the own seat he comes through glass and sheet metal: 2 dB quieter, and everything above 850 Hz fades. While one drives, the own car leads: besides what the distance does he is turned down by 3.5 dB at 5 m and by 3 dB more with every doubling, and from 150 m on he is not computed at all. For a camera that stands beside the road both count the same. Both lean on one limiter; the peak stays below .75.
+
 *Clock.* Pictures come in irregular steps, sound must not. Rows are played back about one picture late on a smooth clock of their own; between two rows all values move on straight lines. At 30 pictures per second with gaps of 20 ms the pitch stays within the engine's own trembling (about 1 %).
 
 *Cuts.* Camera changes blend in 80 ms, each camera with its own fader. Start, pause and a car that was put somewhere else fade in 30 to 70 ms.
@@ -98,4 +101,5 @@ python pipeline/audio/compare.py pictures=out     # tables and spectrograms
 - `node test/crash.test.ts` (20 s): louder with every step, never twice the same, a whole car the same to the last bit, everything at once within its time.
 - `node test/audio_crash.ts folder only=ladder,drag cam=in`: single crashes as WAV without a game, and their loudness.
 - `node test/audio_game.ts out.wav from=line seconds=30 auto=1`: the real game drives without a picture, the sound goes into a file. Keys can be pressed (`keys=ArrowUp:5-12,KeyC:8`), a replay can follow (`replay=20`), the car can be struck (`blow=8@front:12`) or put in front of a tree (`crash=1@tree15`); with `shots=0` nothing explodes in the exhaust, so whatever still crackles is a mistake.
+- `node test/audio_race.ts out=folder`: both cars in one sound, how loud he is against the own car, and what it costs.
 - `node test/audio_render.ts out.wav`: the drive of the film, one part or one camera.

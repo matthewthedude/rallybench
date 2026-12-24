@@ -37,6 +37,8 @@ export class Plan {
 
 export class Ai {
   readonly out: Controls = newControls(); readonly car: Car; plan: Plan;
+  /** metres to the right of the line of the plan: behind the finish of a race two cars come to a stand side by side */
+  aside = 0;
   private aim = { x: 0, y: 0, z: 0 }; private gas = 0; private brake = 0; private wait = 0; private grip = 1;
   constructor(car: Car, plan: Plan) { this.car = car; this.plan = plan; }
   reset() { this.gas = this.brake = this.wait = 0; this.grip = 1; const o = this.out; o.steer = o.throttle = o.brake = o.handbrake = o.clutch = 0; o.rear = 1; }
@@ -47,7 +49,7 @@ export class Ai {
   step(): Controls {
     const c = this.car, o = this.out, p = c.p, L = this.plan, v = Math.max(c.speed, 0), vx = c.vel[0], vy = c.vel[1], V = hypot(vx, vy);
     // ---- steering
-    const far = clamp(4.2 + V * .42, 5, 22) + 1.4 * Math.max(0, V - 32); c.track.toWorld(c.s + far, L.offset(c.s + far), this.aim); const course = V > 3 ? atan2(vx, vy) : c.yaw; let to = atan2(this.aim.x - c.pos[0], this.aim.y - c.pos[1]) - course; to = atan2(sin(to), cos(to));
+    const far = clamp(4.2 + V * .42, 5, 22) + 1.4 * Math.max(0, V - 32); c.track.toWorld(c.s + far, L.offset(c.s + far) + this.aside, this.aim); const course = V > 3 ? atan2(vx, vy) : c.yaw; let to = atan2(this.aim.x - c.pos[0], this.aim.y - c.pos[1]) - course; to = atan2(sin(to), cos(to));
     const want = clamp(2 * V * V * sin(to) / far, -10.5, 10.5), side = c.sideSpeed - c.rot[2] * (p.yFront - p.cgY), free = V > 3 ? atan2(side, Math.max(v, 3)) : 0, k = clamp(want / (.97 * G * 1.02), -.985, .985), slip = V > 3 ? p.tarmac.peakY * tan(asin(k) / p.tarmac.shape) / tan(Math.PI / 2 / p.tarmac.shape) : atan(2 * p.wheelbase * sin(to) / far);
     // the tail: r = turning to the right, tail = slip angle of the rear axle (+ = the nose points to the right of the way that it goes). He calms the turning that the path does not need, and steers against a tail that comes round
     const r = -c.rot[2], tail = V > 5 ? atan2(r * (p.cgY - p.yRear) - c.sideSpeed, Math.max(v, 3)) : 0, much = Math.sign(tail) * Math.max(0, Math.abs(tail) - TAIL.free), calm = V > 5 ? TAIL.calm * (r - want / V) + TAIL.catch * much : 0;

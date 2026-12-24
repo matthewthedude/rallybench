@@ -9,20 +9,20 @@ export const BEAT = 30e3, GONE = 75e3;
 const PATIENCE = 4000;
 
 export class Online {
-  private id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); private tell: (n: number | null) => void;
+  private id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); private tell: (n: number | null, race: boolean) => void;
   private timer: ReturnType<typeof setInterval> | undefined; /** the server may know of this visit */ private here = false; private over = false;
-  /** tell: this many are here; null = not known */
-  constructor(tell: (n: number | null) => void) { this.tell = tell; document.addEventListener('visibilitychange', this.look); this.look(); }
+  /** tell: this many are here, null = not known; does the server have rooms for an online race (tools/rooms.ts)? */
+  constructor(tell: (n: number | null, race: boolean) => void) { this.tell = tell; document.addEventListener('visibilitychange', this.look); this.look(); }
   private look = () => { clearInterval(this.timer); if (document.hidden) this.bye(); else { void this.beat(); this.timer = setInterval(() => void this.beat(), BEAT); } };
   private bye() { if (!this.here) return; this.here = false; try { navigator.sendBeacon(URL, JSON.stringify({ id: this.id, gone: true })); } catch { /* then the server forgets it by itself */ } }
   private async beat() {
-    let n: number | null = null; this.here = true;
+    let n: number | null = null, race = false; this.here = true;
     try {
       const r = await fetch(URL, { method: 'POST', body: JSON.stringify({ id: this.id }), signal: AbortSignal.timeout(PATIENCE), credentials: 'omit' }); if (this.over) return;
       if (r.status === 404 || r.status === 405) { this.here = false; this.dispose(); }                      // only files here, as at Cloudflare Pages: nobody counts
-      else if (r.ok) { const o = await r.json(); if (Number.isSafeInteger(o?.n) && o.n > 0) n = o.n; }
+      else if (r.ok) { const o = await r.json(); if (Number.isSafeInteger(o?.n) && o.n > 0) n = o.n; race = o?.race === true; }
     } catch { /* no network: the next sign of life may get through */ }
-    if (!this.over || n === null) this.tell(n);
+    if (!this.over || n === null) this.tell(n, race);
   }
   dispose() { this.over = true; clearInterval(this.timer); document.removeEventListener('visibilitychange', this.look); this.bye(); }
 }

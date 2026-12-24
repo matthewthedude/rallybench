@@ -10,15 +10,15 @@ struct HurtU { parts: array<Part, 33>, /** lamps as they burn when they are whol
 struct HurtIn { @builtin(instance_index) id: u32, @location(0) pos: vec4f, @location(1) nrm: vec2f, @location(2) tan: vec4f, @location(3) uv: vec2f, @location(4) at: vec3f, @location(5) n: vec2f, @location(6) how: vec4f, @location(7) way: vec4f }
 struct HurtOut { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location(1) normal: vec3f, @location(2) tangent: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat) id: u32, @location(5) rel: vec3f, @location(6) was: vec3f, /** place before the crash, how crumpled */ @location(7) rest: vec4f, /** normal before the crash (as rest, not turned with the part), how scratched */ @location(8) still: vec4f, /** light that reaches the bottom of the dent */ @location(9) open: f32, /** way of the push, how squeezed the sheet is */ @location(10) way: vec4f }
 @vertex fn hurt_vertex(v: HurtIn) -> HurtOut {
-  let N = nodes[v.id & 255u]; var o: HurtOut; o.p = apply(N, v.at); o.normal = turn(N, oct_decode(v.n)); o.tangent = vec4f(turn(N, oct_decode(v.tan.xy)), sign(v.tan.z)); o.uv = v.uv; o.id = v.id; o.rel = to_world(o.p - C.cam); if (V.kind == 1) { o.rel = to_world(o.p) + (F.carPos - V.cam); } o.pos = V.viewProj * vec4f(o.rel, 1);
+  let N = nodes[v.id & 255u]; var o: HurtOut; o.p = apply(N, v.at); o.normal = turn(N, oct_decode(v.n)); o.tangent = vec4f(turn(N, oct_decode(v.tan.xy)), sign(v.tan.z)); o.uv = v.uv; o.id = v.id; o.rel = to_world(o.p - C.cam); if (V.kind >= 1) { o.rel = to_world(o.p) + (F.carPos - V.cam); } o.pos = V.viewProj * vec4f(o.rel, 1);
   o.was = back(N, o.p); o.rest = vec4f(N.lo.xyz + N.size.xyz * v.pos.xyz, v.how.x); o.still = vec4f(oct_decode(v.nrm), v.how.y); o.open = v.how.z; o.way = vec4f(v.way.xyz, v.how.w); return o;
 }
 @vertex fn hurt_depth(v: HurtIn) -> @builtin(position) vec4f { return C.shadow * vec4f(apply(nodes[v.id & 255u], v.at), 1); }
 
 fn as_car(i: HurtOut) -> CarOut { var o: CarOut; o.pos = i.pos; o.p = i.p; o.normal = i.normal; o.tangent = i.tangent; o.uv = i.uv; o.id = i.id; o.rel = i.rel; o.was = i.was; return o; }
 fn part_id(i: HurtOut) -> u32 { return (i.id >> 16u) & 63u; }
-/** Alpha: the parts on the road belong to the world, everything else to the bodywork. */
-fn hurt_tag(i: HurtOut) -> f32 { return select(f32(H.body + 1u) / 64.0, 1.0, ((i.id >> 22u) & 1u) == 1u); }
+/** Alpha: the parts on the road belong to the world, everything else to the bodywork, or to the car of the opponent. */
+fn hurt_tag(i: HurtOut) -> f32 { if (faded(i.pos.xy)) { discard; } return select(select(f32(H.body + 1u) / 64.0, .875, C.rival > 0), 1.0, ((i.id >> 22u) & 1u) == 1u); }
 
 /** Scratches at a place of the car as it was before the crash (pipeline/car/scratches.py): R loose bundles, G rubbed patches, B how deep, A hairlines. They run along the car. dx, dy: change of the place per pixel, so that nothing shows where the direction changes. */
 fn scratches(q: vec3f, n: vec3f, dx: vec3f, dy: vec3f) -> vec4f {
@@ -83,5 +83,5 @@ fn hurt_glass_(i: HurtOut) -> vec4f { return pane_light(as_car(i), i.rest.xyz, t
 @fragment fn hurt_lamp_two(i: HurtOut) -> Two { return Two(hurt_lamp_(i), moved(as_car(i))); }
 @fragment fn hurt_mirror(i: HurtOut) -> @location(0) vec4f { return hurt_mirror_(i); }
 @fragment fn hurt_mirror_two(i: HurtOut) -> Two { return Two(hurt_mirror_(i), moved(as_car(i))); }
-@fragment fn hurt_glass(i: HurtOut) -> @location(0) vec4f { return hurt_glass_(i); }
-@fragment fn hurt_print(i: HurtOut) -> @location(0) vec4f { if (!pane_moves(as_car(i), i.rest.xyz, pane_now(i), textureSample(tOrm, linearClamp, i.uv).r)) { discard; } return vec4f(0, 0, 0, .5); }
+@fragment fn hurt_glass(i: HurtOut) -> @location(0) vec4f { let c = hurt_glass_(i); if (faded(i.pos.xy)) { discard; } return c; }
+@fragment fn hurt_print(i: HurtOut) -> @location(0) vec4f { if (!pane_moves(as_car(i), i.rest.xyz, pane_now(i), textureSample(tOrm, linearClamp, i.uv).r) || faded(i.pos.xy)) { discard; } return vec4f(0, 0, 0, select(.5, .875, C.rival > 0)); }

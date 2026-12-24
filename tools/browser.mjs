@@ -6,7 +6,7 @@ import puppeteer from 'puppeteer-core'; import fs from 'fs'; import os from 'os'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), wait = ms => new Promise(r => setTimeout(r, ms));
 const chrome = process.env.CHROME || { darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', win32: (process.env.ProgramFiles ?? '') + '/Google/Chrome/Application/chrome.exe', linux: '/usr/bin/google-chrome' }[process.platform];
 const args = ['--enable-unsafe-webgpu', '--enable-gpu', '--no-first-run', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-frame-rate-limit', '--disable-gpu-vsync', '--enable-webgpu-developer-features'];
-const locks = path.join(os.tmpdir(), 'rally-browsers'); const held = new Set(); process.on('exit', () => { for (const d of held) fs.rmSync(d, { recursive: true, force: true }); }); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(1));
+const locks = path.join(os.tmpdir(), 'rally-browsers'); const held = new Set(); process.on('exit', () => { for (const d of held) fs.rmSync(d, { recursive: true, force: true }); }); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGALRM']) process.on(s, () => process.exit(1));
 function take(name) {
   const d = path.join(locks, name); fs.mkdirSync(locks, { recursive: true });
   try { fs.mkdirSync(d); } catch { let pid = 0; try { pid = +fs.readFileSync(path.join(d, 'pid'), 'utf8'); } catch { if (Date.now() - (fs.statSync(d, { throwIfNoEntry: false })?.mtimeMs ?? 0) < 3000) return null; } try { if (pid) { process.kill(pid, 0); return null; } } catch { /* its owner is gone */ } fs.rmSync(d, { recursive: true, force: true }); try { fs.mkdirSync(d); } catch { return null; } }
@@ -35,8 +35,8 @@ const mirror = () => {
   };
   window.__mirrored = async () => { do await new Promise(r => setTimeout(r, 40)); while ([...list].some(m => m.busy || m.fresh || m.wait)); };
 };
-/** on = 'remote' or 'local' to insist on a place (measuring times), else the first free one. copy = false: pages of other computers stay white, but nothing disturbs the times. → { browser, where, close() } */
-export async function openBrowser({ w = 1920, h = 1080, timeout = 210000, on = '', copy = true } = {}) {
+/** on = 'remote' or 'local' to insist on a place (measuring times), else the first free one. copy = false: pages of other computers stay white, but nothing disturbs the times. light: pages without WebGPU, they do not wait for those that keep the graphics card busy, and draw no more pictures than a display shows. flags: more switches for Chrome. → { browser, where, close() } */
+export async function openBrowser({ w = 1920, h = 1080, timeout = 210000, on = '', copy = true, light = false, flags = [] } = {}) {
   let c = {}; try { c = JSON.parse(fs.readFileSync(path.join(root, '.browsers.json'), 'utf8')); } catch { /* only this computer */ } const remote = on === 'local' ? [] : c.remote ?? [], local = on === 'remote' ? 0 : c.local ?? 1, bad = new Set(), t0 = Date.now();
   for (;;) {
     for (const url of [...remote].sort(() => Math.random() - .5)) { if (bad.has(url)) continue; const d = take('r' + url.replace(/\W+/g, '_')); if (!d) continue;
@@ -46,8 +46,8 @@ export async function openBrowser({ w = 1920, h = 1080, timeout = 210000, on = '
         return { browser: b, where: url, close: async () => { for (const p of await b.pages().catch(() => [])) if (p.url() !== 'about:blank') await p.close().catch(() => {}); await b.disconnect(); free(d); } };
       } catch (e) { free(d); bad.add(url); } }
     // when other computers help, this one steps in only after a moment
-    if (!remote.length || bad.size === remote.length || Date.now() - t0 > 4000) for (let i = 0; i < Math.max(local, bad.size === remote.length ? 1 : 0); i++) { const d = take('l' + i); if (!d) continue;
-      const b = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: timeout, args: [...args, `--window-size=${w},${h}`] }); return { browser: b, where: 'here', close: async () => { await b.close().catch(() => {}); free(d); } }; }
+    if (!remote.length || bad.size === remote.length || Date.now() - t0 > 4000) for (let i = 0; i < Math.max(local, bad.size === remote.length ? 1 : 0); i++) { const d = take((light ? 'u' : 'l') + i); if (!d) continue;
+      const b = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: timeout, args: [...args.filter(a => !light || !/frame-rate|vsync/.test(a)), ...flags, `--window-size=${w},${h}`] }); return { browser: b, where: 'here', close: async () => { await b.close().catch(() => {}); free(d); } }; }
     await wait(300 + Math.random() * 300);
   }
 }

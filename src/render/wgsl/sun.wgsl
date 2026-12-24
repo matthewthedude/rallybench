@@ -50,7 +50,8 @@ fn sun_baked_mean(p: vec3f) -> f32 { if (S.right.z <= 0) { return 1; } let w = s
 fn sun_car_place(p: vec3f) -> vec3f { let q = (S.car * vec4f(p, 1)).xyz; return vec3f(q.x * .5 + .5, .5 - q.y * .5, q.z); }
 /** The map ends 3 m in front of the car and 3 m behind it. Behind it the shadow goes on: there every texel that is not empty (0) throws one. */
 fn sun_car_misses(q: vec3f) -> bool { return S.carSize.z <= 0 || q.z >= 1 || q.z < -4 || any(q.xy <= vec2f(0)) || any(q.xy >= vec2f(1)); }
-fn sun_car_depth(uv: vec2f) -> f32 { let n = vec2f(textureDimensions(carSunMap)); return textureLoad(carSunMap, vec2i(clamp(uv * n, vec2f(0), n - 1)), 0, 0); }
+const SUN_CAR = 0;                                                         // layer of the map
+fn sun_car_depth(uv: vec2f) -> f32 { let n = vec2f(textureDimensions(carSunMap)); return textureLoad(carSunMap, vec2i(clamp(uv * n, vec2f(0), n - 1)), SUN_CAR, 0); }
 /** Point k of n on a disc, turned by cs. */
 fn sun_disc(k: f32, n: f32, cs: vec2f) -> vec2f { let b = k * 2.399963; let r = sqrt(k / n); let v = vec2f(cos(b), sin(b)) * r; return vec2f(v.x * cs.x - v.y * cs.y, v.x * cs.y + v.y * cs.x); }
 /** Soft edge that widens with the distance to the part of the car that throws the shadow. */
@@ -63,12 +64,14 @@ fn sun_car(p: vec3f, pix: vec2f) -> f32 {
 }
 /** One read, for vertices. */
 fn sun_car_vertex(p: vec3f) -> f32 { let q = sun_car_place(p); if (sun_car_misses(q)) { return 1; } return step(sun_car_depth(q.xy), max(q.z + .02 / S.carSize.y, 0)); }
+/** Shadow that the other car throws on a car: only in a race (src/render/two.ts). */
+fn sun_other(p: vec3f, pix: vec2f) -> f32 { return 1; }
 
 // ---------------------------------------------------------------- for materials: 0 = shadow, 1 = the whole sun. F.sun (the hole in the clouds) is not in it.
 /** Solid things: trunks, stones, props, the car. n = smooth normal, or 0 for the car itself, which has its own shadows. */
 fn sun_visible(rel: vec3f, n: vec3f, pix: vec2f) -> f32 {
   if (F.sun <= 0) { return 0; }
-  let p = rel + V.cam; let v = sun_baked(p + F.sunDir * S.ahead.w + n * .12); if (v <= 0 || dot(n, n) < .5) { return v; } return v * sun_car(p + n * .02, pix);
+  let p = rel + V.cam; let v = sun_baked(p + F.sunDir * S.ahead.w + n * .12); if (v <= 0) { return v; } if (dot(n, n) < .5) { return v * sun_other(p, pix); } return v * sun_car(p + n * .02, pix);
 }
 /** Leaves, needles, grass: per vertex, already soft. */
 fn sun_visible_vertex(rel: vec3f) -> f32 {
