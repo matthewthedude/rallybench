@@ -125,7 +125,8 @@ def make(w):
     r, t = 620, .62; W = r - sqrt((r - w * .95) ** 2 - ((r - a * .95) * sin(t)) ** 2); q = stroke([('A', (r, (A + D) / 2), r - a * .95, PI - t, PI + t)], w * .95, 0, 0); put('(', W, [q], 58, 14); put(')', W, [mirror(q, W)], 14, 58)
     put("'", w * .95, [rect(0, H - 235, w * .95, H)], 46, 46); put('"', w * 2.6, [rect(0, H - 235, w * .92, H), rect(w * 1.68, H - 235, w * 2.6, H)], 46, 46)
     put('!', p, [pt(0), poly((p / 2 - a * .9, h + 76), (p / 2 + a * .9, h + 76), (p / 2 + a * 1.1, H), (p / 2 - a * 1.1, H))], 66, 66)
-    W = k(440); r = (W - w) / 2; q = on(W / 2, H + o - a - r, r, 160, -1).r(r, 196).f(30).l(r * .7, 36).f(2); put('?', W, [line(q, None, 0), move(pt(0), q.p[0] - p / 2)], 28, 28)
+    W = k(440); r = (W - w) / 2; t, v, y = 48, r * .8, H + o - a - r; L = (r * cosd(t) - v * (1 - cosd(t))) / sind(t); q = on(W / 2, y, r, 163, -1).r(r, 163 + t).f(L).l(v, t).f(max(2, y - (r + v) * sind(t) - L * cosd(t) - h - 112))
+    put('?', W, [line(q, None, 0), move(pt(0), (W - p) / 2)], 34, 34)                                   # the bow comes back to the middle, the point stands right under it
     W, e, v = 560, 236, w * .9; c = v * 1.41421; tip = leg(W - c - e, y - e, W - c, y, c); q = [tip, leg(W - c, y, W - c - e, y + e, c), rect(0, y - v / 2, W - c * .8, y + v / 2)]; put('→', W, q, 60, 60); put('←', W, [mirror(t, W) for t in q], 60, 60)
 
     out = {' ': (238, [])}
