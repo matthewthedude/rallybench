@@ -39,7 +39,7 @@ VARG, KESTREL, NORDLYS and all other brands on the car, the names on its windows
 
 *Pictures of the running game, nothing is retouched.*
 
-One stage, one car, one weather. Drive alone against the board with the best times of the world, or send a friend a link and race side by side: the same car in green, on a wider road, and the two of you can hit each other. You can watch every run again from outside. The first visit loads about 220 MB; after that the browser has everything. Before the first start the entry form asks for a name and to follow the author on X: a plain link, nothing is checked.
+One stage, one car, one weather. Drive alone against the board with the best times of the world, or race side by side against a friend who gets a link from you, or against whoever else is looking for a race right now: the same car in green, on a wider road, and if you both want it the two of you can hit each other. You can watch every run again from outside. The first visit loads about 220 MB; after that the browser has everything. Before the first start the entry form asks for a name and to follow the author on X: a plain link, nothing is checked.
 
 ## What you need
 
@@ -68,8 +68,10 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 | Look around, zoom | drag with any mouse button, wheel; from outside all the way round the car | right stick |
 | Instruments, full screen | `H`, `F` | |
 | Pause, restart | `Esc`, `Enter` | Menu, View |
+| Voice chat in an online race: mute yourself, mute the other one | `M`, `N` | cross up, down |
+| … hold to talk, if you want that instead of an open microphone | `T` | right stick pressed |
 
-A race against a friend does not wait: there `Esc` only opens the menu over it, and there is no restart.
+An online race does not wait: there `Esc` only opens the menu over it, and there is no restart.
 
 *Three hints.* Brake before the corner, not in it. For the hairpin: brake, turn in, one short pull at the handbrake, throttle. The dark water beside the line is deeper than it looks.
 
@@ -93,7 +95,7 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 
 **Driving.** One rigid body, four wheels, 480 steps per second: tyre forces over the combined slip, water that lifts the tyre, turbo, three locking differentials. About 140 km/h, and 100 after four seconds. Weight and slides were tuned with rally games in mind and for fingers on a keyboard; how much the steering help catches is in *Settings*. The computer needs just under a minute for the stage. → [physics](docs/physics.md)
 
-**Two cars.** In the race every computer drives the car of its own player, so it answers at once. The other one arrives as numbers that are some hundredths of a second old, and because the physics is the same to the last bit everywhere, it is driven on from there to the present moment. That is why you can lean on your friend's door at 100 km/h. When the connection is too slow for that, the game lets the cars pass through each other. → [race](docs/race.md)
+**Two cars.** In the race every computer drives the car of its own player, so it answers at once. The other one arrives as numbers that are some hundredths of a second old, and because the physics is the same to the last bit everywhere, it is driven on from there to the present moment. That is why you can lean on your friend's door at 100 km/h. Before the start the two of you choose whether that is allowed; otherwise the connection decides, and when it is too slow the cars pass through each other. → [race](docs/race.md)
 
 **The car is not a recording.** Five cylinders fire one after the other, gears whine, stones hit the floor: the sound is computed while you drive, on 3 % of one processor core. Only crashes are cut from recordings, 193 pieces from Freesound. → [audio](docs/audio.md), [sources](docs/sounds.md)
 
@@ -107,7 +109,7 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 | `src/render`, `src/core` | WebGPU: passes, shaders (`wgsl/`), textures, packed data |
 | `src/rain`, `src/fx` | windscreen, wiper; spray, mud, smoke |
 | `src/physics`, `src/game` | car, tyres, computer driver; clock, replay, cameras, the race for two |
-| `src/net` | board of times, how many are online, the connection of a race |
+| `src/net` | board of times, how many are online, the connection of a race, the search for an opponent |
 | `src/audio` | the synthesiser |
 | `src/ui` | menu, instruments, time card; `author.ts` = name and links of the author |
 | `src/world` | the road as numbers |
@@ -131,6 +133,8 @@ blender -b --factory-startup --python pipeline/light/bake_ground.py -- …      
 
 ## Your data
 
-The game has no cookies and no analytics, and alone it loads nothing from other servers. Your settings and your best run stay in your browser. While the page can be seen it says so to the server every half minute, with a random number made up for this one visit, so that the menu can show how many are online; the server forgets it after a minute and writes nothing down. The link to X is only a link: nothing goes there before you click it.
-A race against a friend goes straight from browser to browser where that is possible. So **the two of you learn each other's internet address**, as in every direct connection, and a server of Cloudflare (`stun.cloudflare.com`) is asked under which address you are seen from outside. Send the link only to people you trust. Our server brings the two together, hands on what they say if there is no direct way, and keeps nothing. Races are not written down anywhere.
+The game has no cookies and no analytics, and alone it loads nothing from other servers. Your settings and your best run stay in your browser. While the page can be seen it says so to the server every half minute, with a random number made up for this one visit, so that the menu can show how many are online. During a drive it adds how far along the stage you are: whoever looks for an opponent sees all drivers as lights on a map. The server forgets both after a minute and writes nothing down. The link to X is only a link: nothing goes there before you click it.
+An online race goes straight from browser to browser where that is possible. So **the two of you learn each other's internet address**, as in every direct connection, also when you do not know each other, and a server of Cloudflare (`stun.cloudflare.com`) is asked under which address you are seen from outside. Send the link only to people you trust. Our server brings the two together, tells each the name of the other one, hands on what they say if there is no direct way, and keeps nothing. Races are not written down anywhere.
+
+Voice chat is off until both of you switch it on, against a stranger every time anew. The browser asks for the microphone only when you do that yourself. The voices go encrypted from browser to browser, never through our server, and nobody records them; without a direct way there is no voice chat. As long as your microphone is open a sign says so. → [voice chat](docs/voice.md)
 When you reach the finish, your best run goes to the board of times, which everybody can read. The server keeps the **nickname** you typed, the **time** with splits, penalties, top speed, gearbox and steering help, the **day**, for the best hundred also a **recording of wheel and pedals** (it proves the time), and a **random number** that your browser made up, so that your next run replaces the last one. Your internet address is not stored: a one-way number made of it and a secret counts how much one address sends, and is deleted soon after the hour. Nothing says who you are, so better do not take your real name. Menu, *Driver*, "Remove my times from the world table" deletes all of it.

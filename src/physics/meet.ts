@@ -5,19 +5,21 @@
  * As everywhere else a contact takes away speed at once, rubs, and what is left of an overlap is pushed out bit by bit: it never adds energy. */
 import { newTouch } from '../damage/types.ts';
 import type { Car } from './car.ts';
-import { CAR } from './params.ts';
+import { CAR, DT } from './params.ts';
 import { hypot } from './num.ts';
 
 /** Instead of an index in track.solids: the other car. The damage gets one number per quarter of the car, OTHER … OTHER + 3, so that two places that touch at the same time keep apart. */
 export const OTHER = 2e6;
-/** What a contact needs to know of a car: centre of mass and its velocity in the world, turning in car space, axes (right, forward, up). `Car` fits. */
-export interface Body { readonly pos: Float64Array; readonly vel: Float64Array; readonly rot: Float64Array; readonly R: Float64Array }
+/** What a contact needs to know of a car: centre of mass and its velocity in the world, turning in car space, axes (right, forward, up). `Car` fits. gentle: nobody has driven it to where it is, so it does not hit (SOFT). */
+export interface Body { readonly pos: Float64Array; readonly vel: Float64Array; readonly rot: Float64Array; readonly R: Float64Array; gentle?: boolean }
 export const newBody = (): Body => ({ pos: new Float64Array(3), vel: new Float64Array(3), rot: new Float64Array(3), R: new Float64Array(9) });
 export function copyBody(a: Body, o: Body) { o.pos.set(a.pos); o.vel.set(a.vel); o.rot.set(a.rot); o.R.set(a.R); }
 
 /** Radius of the corners, as in collide.ts; metal thrown back and rubbing on metal; the crumpled metal passes the push on nearer to the centre of mass, so it turns a car less than the bare numbers say (`arm`).
- * `out` = share of an overlap that is taken back per step and the most of it in metres, for both cars together; `tall` = difference in height from which on one car flies over the other. */
-const ROUND = .42, HIT = { bounce: .14, rub: .28, arm: .72, out: .16, most: .010, tall: 1.05 };
+ * `out` = share of an overlap that is taken back per step and the most of it in metres, for both cars together; `tall` = difference in height from which on one car flies over the other; deeper than `whole` every place pushes the same way, because the single corners would push against each other there. */
+const ROUND = .42, HIT = { bounce: .14, rub: .28, arm: .72, out: .16, most: .010, tall: 1.05, whole: .3 };
+/** Two cars that stand in each other although neither has hit the other one: the line was late. They are moved out of each other at this speed, m/s for both together, and what speed they still have into each other goes away no faster than with a brake, m/s². No blow, no rubbing, no dent. */
+const SOFT = { out: 2, slow: 9 };
 const HX = CAR.halfW - ROUND, Y0 = CAR.tail + ROUND - CAR.cgY, Y1 = CAR.nose - ROUND - CAR.cgY, MASS = CAR.bodyMass + 4 * CAR.cornerMass, iM = 1 / MASS, I0 = 1 / CAR.Ipitch, I1 = 1 / CAR.Iroll, I2 = 1 / CAR.Iyaw;
 /** corners and the middle of the long sides, from the centre of mass */
 const POINTS = [-HX, Y1, HX, Y1, -HX, Y0, HX, Y0, -HX, (Y0 + Y1) / 2, HX, (Y0 + Y1) / 2], MOST = POINTS.length, FAR = 2 * hypot(CAR.halfW, CAR.nose - CAR.cgY);
@@ -36,7 +38,7 @@ function corners(a: Body, b: Body, sign: number) {
 }
 /** Looks where two cars touch; returns the number of places. */
 function look(a: Body, b: Body): number {
-  found = 0; inside = false; const dx = a.pos[0] - b.pos[0], dy = a.pos[1] - b.pos[1]; if (dx * dx + dy * dy > FAR * FAR || Math.abs(a.pos[2] - b.pos[2]) > HIT.tall) return 0; corners(a, b, 1); corners(b, a, -1); if (inside) apart(a.R, b.R, dx, dy); return found;
+  found = 0; inside = false; const dx = a.pos[0] - b.pos[0], dy = a.pos[1] - b.pos[1]; if (dx * dx + dy * dy > FAR * FAR || Math.abs(a.pos[2] - b.pos[2]) > HIT.tall) return 0; corners(a, b, 1); corners(b, a, -1); for (let i = 0; i < found && !inside; i++) inside = DEEP[i] > HIT.whole; if (inside) apart(a.R, b.R, dx, dy); return found;
 }
 /** One car was put into the other: every place pushes the same way, the shortest one out. */
 function apart(A: Float64Array, B: Float64Array, dx: number, dy: number) {
@@ -67,11 +69,11 @@ export function meet(c: Car, o: Body) {
   const n = look(c, o); if (!n) return; const pos = c.pos, R = c.R, q = o.pos, Q = o.R, h = clamp((q[2] - pos[2]) / 2, -.25, .25); v[0] = c.vel[0]; v[1] = c.vel[1]; v[2] = o.vel[0]; v[3] = o.vel[1]; w.set(c.rot, 0); w.set(o.rot, 3);
   for (let i = 0; i < n; i++) {
     const nx = NX[i], ny = NY[i], rx = (X[i] - pos[0]) * HIT.arm, ry = (Y[i] - pos[1]) * HIT.arm, sx = (X[i] - q[0]) * HIT.arm, sy = (Y[i] - q[1]) * HIT.arm, a = 6 * i; lever(LN, a, R, rx, ry, h, nx, ny); lever(LN, a + 3, Q, sx, sy, -h, nx, ny); lever(LT, a, R, rx, ry, h, -ny, nx); lever(LT, a + 3, Q, sx, sy, -h, -ny, nx);
-    KN[i] = softness(LN, a); KT[i] = softness(LT, a); JN[i] = JT[i] = 0; const vn = speedOf(LN, a, nx, ny); GOAL[i] = vn < -1 ? -vn * HIT.bounce : 0;
+    KN[i] = softness(LN, a); KT[i] = softness(LT, a); JN[i] = JT[i] = 0; const vn = speedOf(LN, a, nx, ny); GOAL[i] = vn < -1 && !o.gentle ? -vn * HIT.bounce : 0;
   }
   for (let k = 0; k < 10; k++) for (let i = 0; i < n; i++) {
     const nx = NX[i], ny = NY[i], a = 6 * i; let old = JN[i], j = Math.max(0, old + (GOAL[i] - speedOf(LN, a, nx, ny)) * KN[i]); JN[i] = j; push(LN, a, nx, ny, j - old);
-    const most = HIT.rub * j; old = JT[i]; j = clamp(old - speedOf(LT, a, -ny, nx) * KT[i], -most, most); JT[i] = j; push(LT, a, -ny, nx, j - old);
+    if (o.gentle) continue; const most = HIT.rub * j; old = JT[i]; j = clamp(old - speedOf(LT, a, -ny, nx) * KT[i], -most, most); JT[i] = j; push(LT, a, -ny, nx, j - old);
   }
   // ---- where it touches, one place per quarter of the car: push, place, direction, depth
   let deep = 0, ox = 0, oy = 0, all = 0; quarter.fill(0);
@@ -79,7 +81,8 @@ export function meet(c: Car, o: Body) {
     const g = DEEP[i], j = JN[i]; deep = Math.max(deep, g); ox += NX[i] * g; oy += NY[i] * g; if (j <= 0) continue; const rx = X[i] - pos[0], ry = Y[i] - pos[1], k = 7 * ((rx * R[0] + ry * R[1] > 0 ? 1 : 0) + (rx * R[3] + ry * R[4] > 0 ? 2 : 0));
     all += j; quarter[k] += j; quarter[k + 1] += rx * j; quarter[k + 2] += ry * j; quarter[k + 3] += NX[i] * j; quarter[k + 4] += NY[i] * j; quarter[k + 5] += g * j;
   }
-  if (all > 0) {
+  if (o.gentle) { const x = v[0] - c.vel[0], y = v[1] - c.vel[1], k = Math.min(1, SOFT.slow * DT / Math.max(hypot(x, y), 1e-9)); c.vel[0] += x * k; c.vel[1] += y * k; for (let i = 0; i < 3; i++) c.rot[i] += (w[i] - c.rot[i]) * k; }
+  else if (all > 0) {
     const dx = v[0] - c.vel[0], dy = v[1] - c.vel[1], took = hypot(dx, dy), f = c.body.onTouch, t = told, turn = R[2] * c.rot[0] + R[5] * c.rot[1] + R[8] * c.rot[2], other = Q[2] * o.rot[0] + Q[5] * o.rot[1] + Q[8] * o.rot[2]; let slide = 0, side = 0;
     for (let k = 0; k < 28; k += 7) {
       const j = quarter[k]; if (j <= 0) continue; const l = 1 / Math.max(hypot(quarter[k + 3], quarter[k + 4]), 1e-9), nx = quarter[k + 3] * l, ny = quarter[k + 4] * l, half = quarter[k + 5] / j / 2, rx = quarter[k + 1] / j, ry = quarter[k + 2] / j, sx = rx + pos[0] - q[0], sy = ry + pos[1] - q[1];
@@ -91,5 +94,5 @@ export function meet(c: Car, o: Body) {
     c.vel[0] = v[0]; c.vel[1] = v[1]; for (let k = 0; k < 3; k++) { c.rot[k] = w[k]; c.jolt[k] += dx * R[3 * k] + dy * R[3 * k + 1]; }
   }
   // ---- out of each other, each car by its half
-  const l = hypot(ox, oy); if (l > 1e-9) { const m = Math.min(deep * HIT.out, HIT.most) / 2 / l; pos[0] += ox * m; pos[1] += oy * m; }
+  const l = hypot(ox, oy); if (l > 1e-9) { const m = Math.min(deep * HIT.out, o.gentle ? SOFT.out * DT : HIT.most) / 2 / l; pos[0] += ox * m; pos[1] += oy * m; }
 }

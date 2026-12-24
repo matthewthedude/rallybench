@@ -1,0 +1,48 @@
+/* The voice chat (voice.ts). Sizes and colours are those of ui.css. */
+
+/* on the paper: two helmets that face each other, and what is heard between them */
+.ui .contact.talk { min-height: .92rem; margin-top: 0; }
+.talk .big { font-size: .36rem; line-height: .4rem; }
+.ui .talk .cars { width: 1.3rem; margin-right: -.1rem; }
+.ui .question .talk .cars { width: .74rem; margin: 0 -.05rem 0 -.03rem; }
+.talk .wave { fill: none; stroke: var(--red); stroke-width: 3.6; opacity: 0; transition: opacity .18s; }
+.talk .wave.on { opacity: 1; transition: none; }
+/* connected, but nobody speaks */
+.talk .calm .one { stroke: var(--ink); opacity: .3; }
+.talk .no { fill: none; stroke: var(--red); stroke-width: 6; }
+
+/* the signs: bone = open, green = somebody is heard, red bar = muted */
+:is(.mic, .him) path { fill: none; stroke: currentColor; stroke-width: 3.4; }
+:is(.mic, .him) .body { fill: currentColor; stroke: none; }
+:is(.mic, .him) :is(.case, .bar) { display: none; }
+:is(.mic, .him)[data-is=mute] :is(.case, .bar) { display: inline; }
+:is(.mic, .him) .case { stroke: var(--ink); stroke-width: 9; }
+:is(.mic, .him) .bar { stroke: #ff5a45; stroke-width: 4.4; }
+:is(.mic, .him)[data-is=heard] { color: var(--green); }
+:is(.mic, .him)[data-is=mute] { color: var(--dim); }
+.mic[data-is=shut] { color: var(--dim); }
+.mic[data-is=shut] .body { fill: none; stroke: currentColor; stroke-width: 3; }
+.mic[data-is=none] { display: none; }
+.him[data-is=open] { visibility: hidden; }
+.him .wave { opacity: 0; }
+.him .wave.on { opacity: 1; }
+
+/* beside his name during the race; the words have a line of their own */
+.rival .voice:has(.talksign), .talksign { display: contents; }
+.talkicons { display: none; align-items: center; gap: .14rem; align-self: center; height: .4rem; margin-left: .06rem; }
+.talksign.on .talkicons { display: flex; }
+.talkicons svg { height: .36rem; width: auto; filter: drop-shadow(0 .01rem .04rem rgba(0, 0, 0, .7)); }
+.talkwords { order: 1; display: flex; align-items: center; gap: .36rem; width: 100%; height: .44rem; font-size: .24rem; font-weight: 500; white-space: nowrap; }
+.talkwords:empty { display: none; }
+.stage.two:has(.talkwords:not(:empty)) .split { top: 1.7rem; }
+
+/* everywhere else, as long as the microphone is open */
+.talkcorner { position: absolute; z-index: 5; right: .62rem; top: .44rem; display: none; align-items: center; gap: .16rem; height: .56rem; padding: 0 .18rem 0 .2rem; font-size: .24rem; font-weight: 700; white-space: nowrap; background: rgba(11, 14, 13, .86); }
+.talkcorner.on { display: flex; }
+.talkcorner svg { height: .34rem; width: auto; }
+.talkcorner.held kbd { display: none; }
+/* there the keys for driving stand in this corner */
+.ui:not(.slim):has(> .talkcorner.on) .load > .hints { top: 1.24rem; }
+
+/* names of microphones can be long */
+.settings .control .value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

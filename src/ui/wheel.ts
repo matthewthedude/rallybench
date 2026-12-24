@@ -10,9 +10,10 @@ const steps = [
   'Release the pedals. Hold the upshift paddle.',
   'Release the other controls. Hold the downshift paddle.',
   'Hold a button for the handbrake.',
+  'Hold a button to talk to the other driver in an online race.',
   'Check the bars, then center the wheel and release the controls.',
 ];
-const buttons = ['up', 'down', 'hand'] as const;
+const buttons = ['up', 'down', 'hand', 'talk'] as const;
 
 export function wheelPage(close: () => void) {
   const device = h('select'), message = h('p', 'wheel-message'), prompt = h('h2'), count = h('small');
@@ -47,10 +48,10 @@ export function wheelPage(close: () => void) {
     step = i;
     count.textContent = i < 0 ? 'Calibrated' : 'Step ' + (i + 1) + ' / ' + steps.length;
     prompt.textContent = i < 0 ? 'Test the wheel, pedals and buttons.' : steps[i];
-    next.textContent = i < 0 ? 'Recalibrate' : i === 8 ? 'Save' : 'Capture';
-    skip.hidden = i < 5 || i > 7; restart.hidden = i <= 0; forget.hidden = !wheelProfile();
+    next.textContent = i < 0 ? 'Recalibrate' : i === 9 ? 'Save' : 'Capture';
+    skip.hidden = i < 5 || i > 8; restart.hidden = i <= 0; forget.hidden = !wheelProfile();
     message.textContent = device.value ? 'Hold each control while you select Capture or press Enter.' : 'Connect a wheel and press a button. Your browser must expose it as a gamepad.';
-    if (i === 8 || i < 0) message.textContent = 'Turn the wheel and press each pedal to check its range.';
+    if (i === 9 || i < 0) message.textContent = 'Turn the wheel and press each pedal to check its range.';
   }
   function capture() {
     const g = selected();
@@ -72,7 +73,7 @@ export function wheelPage(close: () => void) {
         draft.brake = t;
         if (!valid(draft as Profile)) return error('Release the throttle and press only the brake.');
       }
-    } else if (step < 8) {
+    } else if (step < 9) {
       const pressed = g.buttons.flatMap((b, i) => b.pressed ? [i] : []);
       if (pressed.length !== 1) return error('Hold one button or select Skip.');
       const candidate = { ...draft, [buttons[step - 5]]: pressed[0] };
@@ -82,7 +83,7 @@ export function wheelPage(close: () => void) {
       const p = draft as Profile;
       if (!valid(p)) return error('Incomplete calibration. Select Start over.');
       const r = readWheel(p, g);
-      if (r.gas || r.brake || r.up || r.down || r.hand || Math.abs(r.steer) > .12) return error('Center the wheel and release all controls to save.');
+      if (r.gas || r.brake || r.up || r.down || r.hand || r.talk || Math.abs(r.steer) > .12) return error('Center the wheel and release all controls to save.');
       const saved = saveWheel(p);
       start(); message.textContent = saved ? 'Saved on this device.' : 'Storage unavailable. Active for this visit only.';
       return;
@@ -103,7 +104,7 @@ export function wheelPage(close: () => void) {
     const g = all.find(g => g.index === Number(device.value)), p = step < 0 ? wheelProfile() : draft as Profile;
     const r = g && p && valid(p) ? readWheel(p, g) : null;
     bars[0](r?.steer ?? 0, true); bars[1](r?.gas ?? 0); bars[2](r?.brake ?? 0);
-    keys.textContent = r ? [r.up && 'Shift up', r.down && 'Shift down', r.hand && 'Handbrake'].filter(Boolean).join('   ·   ') :
+    keys.textContent = r ? [r.up && 'Shift up', r.down && 'Shift down', r.hand && 'Handbrake', r.talk && 'Talk'].filter(Boolean).join('   ·   ') :
       g ? channels(g).slice(0, g.axes.length).map((x, i) => 'A' + (i + 1) + '  ' + x.toFixed(2)).join('    ') : '';
   }
   device.onchange = start; back.onclick = close; next.onclick = capture;

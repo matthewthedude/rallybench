@@ -1,3 +1,5 @@
+import { cleanName } from './name.ts';
+
 /** Names that nobody wants to read in public: a coarse sieve that sees through capitals, figures instead of letters, repeated letters and separators. The words are written backwards, so that nobody has to read them here. */
 const back = (s: string) => s.split(' ').map(w => [...w].reverse().join(''));
 /** Not allowed anywhere in a name, and only as a whole name or word (they are parts of harmless names). */
@@ -12,3 +14,5 @@ export function isRude(name: string): boolean {
   const forms = (s: string) => [s, swap(s)].flatMap(t => [t, thin(t)]), all = forms(words.join('')), each = [...words, words.join('')].flatMap(forms);
   return ANYWHERE.some(w => all.some(t => t.includes(w) || t.includes(thin(w)))) || ALONE.some(w => each.some(t => t === w));
 }
+/** A name as a stranger may read it: '' = none, or one that nobody wants to read. */
+export function decent(name: unknown): string { const n = cleanName(name); return n && !isRude(n) ? n : ''; }

@@ -10,10 +10,14 @@
  *   …&out=215&dist=6&up=1.6         a camera outside: degrees around the car, distance, height
  *   ?s=300&cam=chase&ghost=12      the car of a best run stands 12 m ahead
  *   ?race=ABC234                    an online race for two in this room; without a code a new room
+ *   ?race=any                       looks for an opponent; &random=1: the server has brought the two of this room together, &side=1: this one drives number 17
+ *   ?race=ABC234&contact=off        whoever opens a new room says whether the cars can touch each other: on, off, nothing = by the connection. It is taken out of the address at once
+ *   ?race=ABC234&way=served         tests of the connection: only over the server; straight = not from page to page inside of one browser
  *   ?s=300&dmg=front:12,left:6:.3   the car that stands there has just been hit (blows: Damage.strike in src/damage/model.ts)
  */
 import type { CameraMode, Quality } from '../types';
 import { cleanCode } from '../net/code';
+import { contactOf, type Contact } from '../net/contact';
 
 export interface Params {
   /** frame of the film, 1 …, or null = game */
@@ -42,7 +46,7 @@ export interface Params {
   /** a ghost that stands this many metres ahead of the car on the road (only with s) */
   ghost: number | null;
   /** the room of an online race, '' = a new one, null = the solo game (src/world/wide.ts looks for the same word) */
-  race: string | null;
+  race: string | null; /** no room yet, the page looks for an opponent */ any: boolean; /** the two in the room do not know each other */ random: boolean; /** the start number that the search has promised, 0 or 1 */ side: number; /** may the cars touch each other in a new room */ contact: Contact; /** ways between the two pages that a test wants to see */ way: string | null;
   /** another folder with the data of the car */
   car: string | null;
   /** true when the page is driven by a test: starts without a click, tells the numbers of every frame */
@@ -57,6 +61,6 @@ export function readParams(search = location.search): Params {
   const film = num('film') ?? (q.has('shot') ? num('f') ?? 1 : null), still = film !== null, drives = on('auto', false) || q.has('keys') || q.has('s');
   return {
     film, shot: q.get('shot') ?? 'hero', s: num('s'), auto: on('auto', false), keys: q.get('keys'), cam: pick('cam', CAMS), ui: on('ui', !still), stats: on('stats', false), audio: on('audio', !still), w: num('w'), h: num('h'), scale: num('scale') ?? (still ? 1 : null), quality: pick('quality', QUALITIES),
-    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, dmg: q.get('dmg'), ghost: num('ghost'), race: q.has('race') ? cleanCode(q.get('race')) : null, car: q.get('car'), no: (q.get('no') ?? '').split(',').filter(Boolean), test: still || drives || q.has('step') || on('test', false),
+    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, dmg: q.get('dmg'), ghost: num('ghost'), race: q.has('race') ? cleanCode(q.get('race')) : null, any: q.get('race') === 'any', random: on('random', false) && cleanCode(q.get('race')) !== '', side: q.get('side') === '1' ? 1 : 0, contact: contactOf(q.get('contact')), way: q.get('way'), car: q.get('car'), no: (q.get('no') ?? '').split(',').filter(Boolean), test: still || drives || q.has('step') || on('test', false),
   };
 }

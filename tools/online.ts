@@ -7,11 +7,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { GONE } from '../src/net/online.ts';
 
 /** Visits that one address may have at the same time (a class room, a provider that puts many customers behind one address), and all together: nobody can drive the number or the memory up without limit. */
-const FROM_ONE = 64, ALL = 100_000;
+const FROM_ONE = 64, ALL = 100_000, /** places on the stage in one note */ LIGHTS = 300;
 
 export class Crowd {
-  /** visit -> when it was last heard of and from where. A sign of life puts it at the end, so the oldest always come first. */
-  visits = new Map(); from = new Map(); salt = randomBytes(16); now;
+  /** visit -> when it was last heard of and from where, its number for others and its place on the stage in thousandths, -1 = it does not drive. A sign of life puts it at the end, so the oldest always come first. */
+  visits = new Map(); from = new Map(); salt = randomBytes(16); now; numbers = 0;
   constructor(now = Date.now) { this.now = now; }
   get n() { this.sweep(); return this.visits.size; }
   /** The text that a browser has sent. Answer: how many are here, or null when it makes no sense. */
@@ -20,8 +20,10 @@ export class Crowd {
     const old = this.visits.get(o.id); if (old) this.drop(o.id, old.who); if (o.gone === true) return this.visits.size;
     // the address itself is not kept, only a one-way number of it that means nothing after a restart
     const who = old?.who ?? createHash('sha256').update(this.salt).update(address).digest('base64url').slice(0, 16), k = this.from.get(who) ?? 0;
-    if (k < FROM_ONE && this.visits.size < ALL) { this.visits.set(o.id, { at: this.now(), who }); this.from.set(who, k + 1); } return Math.max(1, this.visits.size);
+    if (k < FROM_ONE && this.visits.size < ALL) { this.visits.set(o.id, { at: this.now(), who, no: old?.no ?? ++this.numbers, s: Number.isInteger(o.s) && o.s >= 0 && o.s <= 1000 ? o.s : -1 }); this.from.set(who, k + 1); } return Math.max(1, this.visits.size);
   }
+  /** Where those are who drive right now: a number that says nothing about the visit, thousandths of the stage, tenths of a second since then. */
+  lights() { this.sweep(); const now = this.now(), o = []; for (const v of this.visits.values()) if (v.s >= 0 && o.length < LIGHTS) o.push([v.no, v.s, Math.round((now - v.at) / 100)]); return o; }
   drop(id, who) { this.visits.delete(id); const k = this.from.get(who) - 1; if (k > 0) this.from.set(who, k); else this.from.delete(who); }
   sweep() { const end = this.now() - GONE; for (const [id, v] of this.visits) { if (v.at > end) return; this.drop(id, v.who); } }
 }

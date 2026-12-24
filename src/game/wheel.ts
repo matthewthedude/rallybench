@@ -4,7 +4,7 @@ export interface Travel { channel: number; rest: number; end: number }
 export interface Profile {
   id: string; axes: number; buttons: number;
   left: Travel; right: Travel; gas: Travel; brake: Travel;
-  up?: number; down?: number; hand?: number;
+  up?: number; down?: number; hand?: number; /** held to talk in an online race (src/ui/voice.ts) */ talk?: number;
 }
 const key = 'trollvei84.wheel.v1';
 export const channels = (g: Gamepad) => [...g.axes, ...g.buttons.map(b => b.value)];
@@ -31,7 +31,7 @@ export function valid(p: Profile) {
   if (gas.channel === left.channel || brake.channel === left.channel) return false;
   if (gas.channel === brake.channel && (gas.rest !== brake.rest || sameSide(gas, brake))) return false;
   const used = [gas.channel, brake.channel];
-  for (const i of [p.up, p.down, p.hand]) if (i !== undefined) {
+  for (const i of [p.up, p.down, p.hand, p.talk]) if (i !== undefined) {
     if (!index(i, p.buttons) || used.includes(p.axes + i)) return false;
     used.push(p.axes + i);
   }
@@ -63,7 +63,7 @@ const fraction = (g: Gamepad, t: Travel, dead: number) => {
 export function readWheel(p: Profile, g: Gamepad) {
   const held = (i?: number) => i !== undefined && !!g.buttons[i]?.pressed;
   return { steer: fraction(g, p.right, .01) - fraction(g, p.left, .01), gas: fraction(g, p.gas, .025),
-    brake: fraction(g, p.brake, .025), up: held(p.up), down: held(p.down), hand: held(p.hand) };
+    brake: fraction(g, p.brake, .025), up: held(p.up), down: held(p.down), hand: held(p.hand), talk: held(p.talk) };
 }
 
 export class Wheel {

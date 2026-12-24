@@ -47,6 +47,9 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | Parameter | Meaning |
 |---|---|
 | `race=CODE` | the page of an [online race](race.md): wide stage, two cars, room with this code. Anything that is no code gives the wide stage without a connection, for tests: `race=test&test=1` |
+| `race=any` | the same page without a room yet: it looks for an opponent. As soon as there is one the address becomes `race=CODE&random=1`, and `&side=1` for the one who drives number 17 |
+| `race=CODE&contact=off` | whoever opens a new room says whether the cars can hit each other: `on` or `off`, nothing = the connection decides. The page takes it out of the address at once, so a link that is passed on does not carry it |
+| `race=CODE&way=served` | tests of the connection: `served` only over the server, `straight` over the network even between two pages of one browser |
 | `film=1…560` | frame of the main shot: camera and car of the film, time stands still, 40 pictures, then `window.__ready` |
 | `shot=NAME&f=N` | the other shots: `front side wheel rear hairpin jump drone final` |
 | `mb=1` | motion blur; with `film=` the drive runs up to that frame |

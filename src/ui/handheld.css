@@ -23,6 +23,9 @@ main > div { position: relative; z-index: 2; }
 .follow span { position: absolute; left: .3rem; top: 0; display: flex; align-items: center; gap: .16rem; white-space: nowrap; }
 .logo { width: .84em; height: .86em; fill: currentColor; flex: none; }
 .share { display: block; margin-top: .22rem; padding: .14rem 0; border: 0; font: inherit; font-size: .3rem; color: inherit; background: none; text-decoration: underline; text-decoration-color: rgba(239, 234, 221, .4); text-underline-offset: .07rem; cursor: pointer; }
+.share b { font-weight: inherit; }
+.share .logo { margin-right: .1rem; vertical-align: -.1em; }
+button.follow { padding: 0; border: 0; font-family: inherit; text-align: left; background: none; cursor: pointer; }
 .handheld input { width: 100%; padding: .12rem; border: 1px solid rgba(239, 234, 221, .4); font: inherit; font-size: 16px; color: inherit; background: none; }
 /* across: the words stand on the left, the car on the right */
 @media (orientation: landscape) {

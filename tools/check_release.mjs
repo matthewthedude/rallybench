@@ -44,7 +44,7 @@ if (opt.words && !fs.existsSync(list)) { console.error('no such file:', list); p
 { const me = os.userInfo().username, pc = os.hostname().replace(/\.(local|lan|home)$/, ''); if (me.length > 3 && !nobody.test(me)) word(me, 'name of the user'); if (pc.length > 5 && /[-\d]/.test(pc)) word(pc, 'name of this computer'); }
 if (list) for (const l of fs.readFileSync(list, 'utf8').split(/\r?\n/)) { const t = l.trim(), m = /^\/(.+)\/([a-z]*)$/.exec(t); if (!t || t.startsWith('#')) continue; if (m) RULES.push({ what: 'on the private list', hide: true, runs: true, re: new RegExp(m[1], [...new Set(m[2] + 'g')].join('')) }); else word(t, 'on the private list'); }
 /** Files that belong to one computer or one person. */
-const OWN = /^(\.DS_Store|Thumbs\.db|desktop\.ini|\.env(\..+)?|\.netrc|\.npmrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519).*|.*\.(pem|key|p12|pfx|kdbx|pyc|pyo|swp|blend[1-9]\d*|log|bak|orig|tmp)|__pycache__|\.vscode|\.idea|\.claude|\.browsers\.json|\.dev\.vars(\..+)?|\.wrangler|\.release-private|.*~)$/i;
+const OWN = /^(\.DS_Store|Thumbs\.db|desktop\.ini|\.env(\..+)?|\.netrc|\.npmrc|\.pypirc|id_(rsa|dsa|ecdsa|ed25519).*|.*\.(pem|key|p12|pfx|kdbx|pyc|pyo|swp|blend[1-9]\d*|log|bak|orig|tmp)|__pycache__|\.vscode|\.idea|\.claude|\.browsers\.json|\.dev\.vars(\..+)?|\.wrangler|\.release-private|turn\.json|.*~)$/i;
 
 // ---------------------------------------------------------------- finds
 const finds = new Map(), notes = new Map(), hosts = new Map(), seen = { files: 0, bytes: 0, unpacked: 0, texts: 0, pictures: 0, packs: 0, blends: 0, archives: 0, ignored: 0 };

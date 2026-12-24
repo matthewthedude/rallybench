@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import type { Plugin } from 'vite';
 import { Crowd } from './online.ts';
 import { Rooms } from './rooms.ts';
+import { Turn } from './turn.ts';
 
 /** The part of the D1 interface that the function uses, on top of the SQLite that comes with Node. ?1 ?2 … are filled in by their number. */
 export async function openDatabase(file: string, schema: string) {
@@ -29,15 +30,15 @@ async function handler(root: string, files: string, name: string) {
 }
 
 /** Who has the game open, as in tools/serve.ts. */
-function crowd() {
-  const c = new Crowd(); return async (req: any, res: any) => {
+function crowd(c: any, rooms: any) {
+  return async (req: any, res: any) => {
     let text = ''; try { for await (const p of req) text += p; } catch { return; /* the browser has gone in the middle of it */ } const n = req.method === 'GET' ? c.n : c.hear(text, req.socket.remoteAddress ?? '');
-    res.statusCode = n === null ? 400 : 200; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(n === null ? { error: 'visit' } : { n, race: true }));
+    res.statusCode = n === null ? 400 : 200; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(n === null ? { error: 'visit' } : { n, race: true, looking: rooms.match.n }));
   };
 }
 
 /** For vite.config.ts. The function is loaded with the first request; after a change of functions/ or of the physics the server has to be started again. */
 export function scores(): Plugin {
-  const use = (s: any, files: string, name: string) => { let h: any; const rooms = new Rooms(); s.httpServer?.on('upgrade', (req: any, stream: any, head: any) => { if ((req.url ?? '').split('?')[0] === '/api/race') rooms.enter(req, stream, head, req.socket.remoteAddress ?? ''); }); s.middlewares.use('/api/online', crowd()); s.middlewares.use('/api/scores', (req: any, res: any) => { h ??= handler(s.config.root, files, name); h.then((f: any) => f(req, res)).catch((e: unknown) => { console.error('[scores]', e); res.statusCode = 503; res.end(); }); }); };
+  const use = (s: any, files: string, name: string) => { let h: any; const visits = new Crowd(), rooms = new Rooms(visits, new Turn(path.join(s.config.root, '.scores/turn.json'))); s.middlewares.use('/api/race', (req: any, res: any) => { if (req.method === 'POST') rooms.bye(req.originalUrl ?? req.url ?? ''); res.statusCode = req.method === 'POST' ? 204 : 405; res.end(); }); s.httpServer?.on('upgrade', (req: any, stream: any, head: any) => { if ((req.url ?? '').split('?')[0] === '/api/race') rooms.enter(req, stream, head, req.socket.remoteAddress ?? ''); }); s.middlewares.use('/api/online', crowd(visits, rooms)); s.middlewares.use('/api/scores', (req: any, res: any) => { h ??= handler(s.config.root, files, name); h.then((f: any) => f(req, res)).catch((e: unknown) => { console.error('[scores]', e); res.statusCode = 503; res.end(); }); }); };
   return { name: 'scores', configureServer: s => use(s, path.join(s.config.root, 'public'), 'dev.db'), configurePreviewServer: s => use(s, path.resolve(s.config.root, s.config.build.outDir), 'stand.db') };
 }

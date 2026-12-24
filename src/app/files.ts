@@ -23,7 +23,7 @@ export class Files extends Loader {
   private items: Item[] = []; private byPath = new Map<string, Item>(); private part = 0; private queue: Item[] = []; private here = new Map<string, Promise<Uint8Array>>(); private go = new Map<string, () => void>(); private asked = new Set<string>(); private store: Cache | null = null; private keep = false; private sum = 0; private all = 0; private wire = false;
 
   override async init() {
-    let list: List; try { const r = await fetch(this.base + 'manifest.json', { cache: 'no-cache' }); if (!r.ok) return; list = await r.json() as List; } catch { return; }
+    let list: List; try { const r = await fetch(this.base + 'manifest.json', { cache: 'no-cache' }); if (!r.ok) { void r.body?.cancel(); return; } list = await r.json() as List; } catch { return; }
     this.part = list.part; this.items = list.files.filter(q => !OWN.test(q.path)); for (const q of this.items) { this.byPath.set(q.path, q); this.all += q.bytes; } await this.open();
     this.queue = [...this.items].sort((a, b) => rank(a.path) - rank(b.path)); for (const q of this.queue) { const p = new Promise<void>(ok => this.go.set(q.path, ok)).then(() => this.load(q)); p.catch(() => { /* whoever asks for the file hears of it */ }); this.here.set(q.path, p); } for (let i = 0; i < LANES; i++) this.next();
   }

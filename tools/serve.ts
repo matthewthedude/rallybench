@@ -18,6 +18,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { MAX_BODY } from '../src/net/rules.ts';
 import { Crowd } from './online.ts';
 import { Rooms } from './rooms.ts';
+import { Turn } from './turn.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), API = '/api/scores', ONLINE = '/api/online', RACE = '/api/race';
 /** Questions that may wait for a free worker, runs of one address at the same time, milliseconds after which a worker is given up. */
@@ -63,7 +64,7 @@ class Crew {
 
 // ------------------------------------------------------------------ the files
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', webmanifest: 'application/manifest+json; charset=utf-8', txt: 'text/plain; charset=utf-8', svg: 'image/svg+xml', avif: 'image/avif', webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', woff2: 'font/woff2', wasm: 'application/wasm' };
-const TEXT = /^(text\/|application\/(json|manifest)|image\/svg)/, LONG = 'public, max-age=31536000, immutable', SAFE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' };
+const TEXT = /^(text\/|application\/(json|manifest)|image\/svg)/, LONG = 'public, max-age=31536000, immutable', SAFE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()' };
 
 /** Reads the whole folder. A request is only looked up in this table, so no address leads to anything else on the disk. Links and names that begin with a point or a low line are left out. */
 function load(dir) {
@@ -117,12 +118,14 @@ async function main() {
     const headers = { ETag: 'W/' + f.tag, 'Cache-Control': ever ? LONG : f.type.startsWith('text/html') ? 'no-cache, no-transform' : 'no-cache', ...(ever || now ? {} : { 'CDN-Cache-Control': 'public, max-age=300' }), ...(f.br ? { Vary: 'Accept-Encoding' } : {}) };
     if (String(req.headers['if-none-match'] ?? '').split(',').some(t => t.trim().replace(/^W\//, '') === f.tag)) return send(req, res, 304, headers); send(req, res, 200, { ...headers, 'Content-Type': f.type, ...(way ? { 'Content-Encoding': way } : {}) }, way ? f[way] : f.body);
   };
-  const visitor = req => network(String(req.headers[o.address.toLowerCase()] ?? req.socket.remoteAddress ?? '').split(',').pop()!.trim().slice(0, 45)), crowd = new Crowd(), rooms = new Rooms();
+  const visitor = req => network(String(req.headers[o.address.toLowerCase()] ?? req.socket.remoteAddress ?? '').split(',').pop()!.trim().slice(0, 45)), crowd = new Crowd(), turn = new Turn(path.join(path.dirname(data), 'turn.json')), rooms = new Rooms(crowd, turn), here = n => ({ n, race: true, looking: rooms.match.n });
   const online = async (req, res) => {
-    if (req.method === 'GET') return json(req, res, 200, { n: crowd.n, race: true }); if (req.method !== 'POST') return json(req, res, 405, { error: 'method' }, { Allow: 'GET, POST' });
+    if (req.method === 'GET') return json(req, res, 200, here(crowd.n)); if (req.method !== 'POST') return json(req, res, 405, { error: 'method' }, { Allow: 'GET, POST' });
     const text = await read(req); if (text === null) { json(req, res, 413, { error: 'too long' }, { Connection: 'close' }); res.once('finish', () => req.destroy()); return; }
-    const n = crowd.hear(text, visitor(req)); if (n === null) json(req, res, 400, { error: 'visit' }); else json(req, res, 200, { n, race: true });
+    const n = crowd.hear(text, visitor(req)); if (n === null) json(req, res, 400, { error: 'visit' }); else json(req, res, 200, here(n));
   };
+  /** A page that leaves a race (Rooms.bye). */
+  const bye = (req, res) => { rooms.bye(req.url ?? ''); req.resume(); send(req, res, 204, { 'Cache-Control': 'no-store' }, Buffer.alloc(0)); };
   const table = async (req, res, query) => {
     const method = req.method, run = method === 'POST'; if (!['GET', 'POST', 'DELETE'].includes(method)) return json(req, res, 405, { error: 'method' }, { Allow: 'GET, POST, DELETE' }); if (query.length > 100) return json(req, res, 400, { error: 'address' });
     const address = visitor(req), body = method === 'GET' ? undefined : await read(req);
@@ -134,12 +137,12 @@ async function main() {
 
   const server = http.createServer({ requestTimeout: 30e3, headersTimeout: 15e3, keepAliveTimeout: 120e3, connectionsCheckingInterval: 5e3 }, (req, res) => {
     count.requests++; const u = req.url ?? '/', k = u.indexOf('?'), query = k < 0 ? '' : u.slice(k); let name = ''; try { name = decodeURIComponent(k < 0 ? u : u.slice(0, k)); } catch { /* not an address */ }
-    Promise.resolve().then(() => name === API ? table(req, res, query) : name === ONLINE ? online(req, res) : file(req, res, name, query)).catch(e => { count.errors++; console.error('server:', e); if (res.headersSent) res.destroy(); else json(req, res, 500, { error: 'server' }); });
+    Promise.resolve().then(() => name === API ? table(req, res, query) : name === ONLINE ? online(req, res) : name === RACE && req.method === 'POST' ? bye(req, res) : file(req, res, name, query)).catch(e => { count.errors++; console.error('server:', e); if (res.headersSent) res.destroy(); else json(req, res, 500, { error: 'server' }); });
   });
   server.on('upgrade', (req, stream, head) => { try { if ((req.url ?? '').split('?')[0] === RACE) rooms.enter(req, stream, head, visitor(req)); else stream.destroy(); } catch (e) { count.errors++; console.error('race:', e); stream.destroy(); } });
   server.setTimeout(120e3); server.on('error', e => { console.error('server:', e.message); process.exit(1); });
   server.listen(Number(o.port), '127.0.0.1', () => console.log(`${files.size} files, ${([...files.values()].reduce((n, f) => n + f.body.length, 0) / 1e6).toFixed(0)} MB, port ${o.port}`));
-  setInterval(() => { console.log(`${new Date().toISOString().slice(0, 16)} online ${crowd.n}, races ${rooms.pairs}, requests ${count.requests}, not found ${count.missing}, ${(count.bytes / 1e6).toFixed(1)} MB, runs ${count.runs} accepted ${count.refused} refused ${count.busy} sent away, errors ${count.errors}`); for (const k in count) count[k] = 0; }, 60e3).unref();
+  setInterval(() => { console.log(`${new Date().toISOString().slice(0, 16)} online ${crowd.n}, races ${rooms.pairs}, looking ${rooms.match.n}, requests ${count.requests}, not found ${count.missing}, ${(count.bytes / 1e6).toFixed(1)} MB, runs ${count.runs} accepted ${count.refused} refused ${count.busy} sent away, errors ${count.errors}`); for (const k in count) count[k] = 0; }, 60e3).unref();
 
   let over = false; const stop = async () => { if (over) return; over = true; rooms.close(); server.close(); server.closeIdleConnections(); setTimeout(() => process.exit(0), 6000).unref(); await Promise.all([runs.close(), look.close()]); server.closeAllConnections(); process.exit(0); };
   for (const s of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(s, stop); if (process.send) { process.on('message', m => { if (m === 'stop') stop(); }); process.on('disconnect', stop); }   // Windows knows no signals: whoever has started this program says stop

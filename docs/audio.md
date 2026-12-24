@@ -10,6 +10,7 @@ The sound of the film, made live: a turbocharged five-cylinder engine heard from
 | `src/audio/synth.ts` | the synthesiser: clock, mix, cabin, recorder, master. Runs in Node too |
 | `src/audio/engine.ts` | exhaust, intake, shaking of the block, gears, turbo, shots in the exhaust |
 | `src/audio/pair.ts` | two cars in an [online race](race.md): a second synthesiser for the opponent |
+| `src/audio/radio.ts`, `gate.ts`, `gate_worklet.ts` | [voice chat](voice.md) of an online race: microphone, its gate, the voice of the opponent. A sound graph of its own |
 | `src/audio/road.ts` | everything else: tyres, water, stones, suspension, wind, rain, wiper, scraping, forest |
 | `src/audio/crash.ts` | crashes: what is heard and when: blows, glass, parts that fall, what hangs loose afterwards |
 | `src/audio/clips.ts` | reads the recordings of the crashes and plays them |

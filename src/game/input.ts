@@ -25,6 +25,8 @@ export class Input {
   readonly actions = new Set<Action>();
   /** false: keys are left to the menu */
   enabled = true;
+  /** the right stick pressed is the button to talk to the other driver (src/ui/voice.ts), not to look back */
+  talks = false;
   /** keys that are held, the last one pressed at the end; keys that went down since the last picture: a tap between two pictures counts for one */
   private down = new Set<string>(); private fresh = new Set<string>(); private pad: boolean[] = []; private drag = false; private idle = 9; private mx = 0; private my = 0; private off: (() => void)[] = []; private queue: Action[] = []; private rumbleT = 0;
 
@@ -63,7 +65,7 @@ export class Input {
     if (armed && this.enabled && !wheel) this.actions.add('away');
     for (const g of pads) {
       if (!g || !g.connected || calibrated(g)) continue; const dead = (x: number, z: number) => Math.abs(x) < z ? 0 : (x - Math.sign(x) * z) / (1 - z), b = (i: number) => g.buttons[i]?.value ?? 0, x = dead(g.axes[0] ?? 0, .06), rt = dead(b(7), .03), lt = dead(b(6), .03);
-      if (Math.abs(x) > Math.abs(steer)) { steer = clamp(x, -1, 1); this.analogSteer = true; } if (b(14) > .5) steer = -1; if (b(15) > .5) steer = 1; if (rt > gas) { gas = rt; this.analogPedals = true; } if (lt > brake) { brake = lt; this.analogPedals = true; } hand = Math.max(hand, b(0)); const rx = dead(g.axes[2] ?? 0, .15), ry = dead(g.axes[3] ?? 0, .15); if ((rx || ry) && g.mapping === 'standard') { lx = rx; ly = -ry; } if (b(1) > .5 || b(11) > .5) back = true;
+      if (Math.abs(x) > Math.abs(steer)) { steer = clamp(x, -1, 1); this.analogSteer = true; } if (b(14) > .5) steer = -1; if (b(15) > .5) steer = 1; if (rt > gas) { gas = rt; this.analogPedals = true; } if (lt > brake) { brake = lt; this.analogPedals = true; } hand = Math.max(hand, b(0)); const rx = dead(g.axes[2] ?? 0, .15), ry = dead(g.axes[3] ?? 0, .15); if ((rx || ry) && g.mapping === 'standard') { lx = rx; ly = -ry; } if (b(1) > .5 || (b(11) > .5 && !this.talks)) back = true;
       for (const k in PAD) { const i = +k, p = b(i) > .5; if (p && !this.pad[i]) this.actions.add(PAD[i]); this.pad[i] = p; }
     }
     if (wheel) {

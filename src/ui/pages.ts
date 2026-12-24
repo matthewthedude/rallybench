@@ -2,17 +2,16 @@
 import type { HudState } from '../types';
 import { AUTHOR, LOGO } from './author';
 import { Txt, h, markup } from './dom';
-import { FINISH_BOARD, START_BOARD } from './drawings';
 import { clock, delta, distance, speed, type Units } from './format';
-import type { Place, StageMap } from './map';
+import type { StageMap } from './map';
 import { paper } from './paper';
 import { asText } from './results';
+import { BigMap, keptRoad } from './roadmap';
 import { driveHints } from './hud';
 import { sign } from './sign';
 import { count, type Standing } from './times';
 import { keys, pads } from './widgets';
 
-const rem = (px: number) => (px / 100).toFixed(4) + 'rem';
 const p = (cls: string, ...t: (string | Node)[]) => h('p', cls, ...t);
 
 /** Link to the page of the author; `before` = words in front of the logo. */
@@ -29,77 +28,35 @@ function still(): HTMLElement { const e = h('div', 'still'), img = new Image(); 
 // ------------------------------------------------------------------ loading
 export interface LoadPage { el: HTMLElement; set(progress: number, step: string, detail?: string): void; setMap(m: StageMap): void; tick(): void; /** Enter was pressed: true = it was meant for this page */ ok(): boolean }
 /** The other player of an online race, while both pages load (Arrival in race.ts). */
-export interface LoadMate { /** what stands beside the own figure */ readonly el: HTMLElement; /** start numbers: the own one, his */ readonly numbers: readonly [string, string]; /** is he there, and how far, 0 … 1 */ readonly here: boolean; readonly far: number; tick(dt: number): void; ok(): boolean }
+export interface LoadMate { /** what stands beside the own figure */ readonly el: HTMLElement; /** start numbers: the own one, his */ readonly numbers: readonly [string, string]; /** his disc is on the drawing */ readonly met: boolean; /** the drawing, told before the first tick; he moves on it by himself */ draws(big: BigMap): void; /** below the keys: how to get away from here */ readonly quit?: HTMLElement; tick(dt: number): void; ok(): boolean }
 
-const MAP_W = 1440, MAP_H = 560, EDGE = 30, PTS = 320;
-/** For a race the road has two lanes. Units from the middle of the road to the middle of a lane, and from there to the disc with the start number. */
-const LANE = 7, DISC = 28;
-
-/** A line that fills up from the start to the finish; at its end runs a point, in a race with the start number beside it. off = to the right of the driving direction. */
-class Lane {
-  readonly road = part('path', 'road'); readonly done = part('path', 'done'); readonly out = part('path', 'out'); readonly head = part('g', 'head'); target = 0; shown = 0; readonly no = new Txt(); /** middle of the disc */ cx = 0; cy = 0; private disc: SVGElement | null = null; private X = new Float32Array(PTS); private Y = new Float32Array(PTS); private L = new Float32Array(PTS); private end = PTS - 1;
-  constructor(readonly off: number, cls = '') {
-    for (const e of [this.road, this.done, this.out, this.head]) if (cls) e.classList.add(cls); const r = off ? '8' : '10', dot = (c: string, size = r) => { const e = part('circle', c); e.setAttribute('r', size); return e; }; this.head.append(dot('ring'), dot('dot')); if (!off) return;
-    const t = part('text', ''); t.append(this.no.node); this.disc = part('g', 'disc'); this.disc.append(dot('', '19'), t); this.head.append(this.disc);
-  }
-  /** x, y = middle of the road; end = the point that is the finish */
-  shape(x: Float32Array, y: Float32Array, end: number) {
-    const { X, Y, L, off } = this, d: string[] = [], path = (a: number, b: number) => 'M' + d.slice(a, b + 1).join('L'); this.end = end;
-    for (let i = 0; i < PTS; i++) { const a = Math.max(0, i - 1), b = Math.min(PTS - 1, i + 1), dx = x[b] - x[a], dy = y[b] - y[a], n = off / (Math.hypot(dx, dy) || 1); X[i] = x[i] - dy * n; Y[i] = y[i] + dx * n; L[i] = i ? L[i - 1] + Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]) : 0; d.push(X[i].toFixed(1) + ' ' + Y[i].toFixed(1)); }
-    this.road.setAttribute('d', path(0, end)); this.done.setAttribute('d', path(0, end)); this.out.setAttribute('d', path(end, PTS - 1)); this.done.style.strokeDasharray = `${L[end]} ${L[end] + 9}`;
-  }
-  tick(dt: number) {
-    const { X, Y, L, end } = this; this.shown += (this.target - this.shown) * (1 - Math.exp(-dt * 5)); if (Math.abs(this.target - this.shown) < 5e-4) this.shown = this.target; const i = this.shown * end, k = Math.min(PTS - 2, Math.floor(i)), f = i - k, dx = X[k + 1] - X[k], dy = Y[k + 1] - Y[k];
-    this.done.style.strokeDashoffset = String(L[end] - (L[k] + (L[k + 1] - L[k]) * f)); this.head.style.transform = `translate(${(X[k] + dx * f).toFixed(2)}px,${(Y[k] + dy * f).toFixed(2)}px)`; if (this.disc) { const n = Math.sign(this.off) * DISC / (Math.hypot(dx, dy) || 1); this.disc.style.transform = `translate(${(-dy * n).toFixed(2)}px,${(dx * n).toFixed(2)}px)`; this.cx = X[k] + dx * f - dy * n; this.cy = Y[k] + dy * f + dx * n; }
-  }
-}
-const part = (name: string, cls: string) => { const e = document.createElementNS('http://www.w3.org/2000/svg', name); if (cls) e.setAttribute('class', cls); return e; };
-
+/** mate = the page of a race: whoever else comes into the picture, and how far he is, is his business */
 export function loadPage(mate: LoadMate | null = null): LoadPage {
-  const step = new Txt(), detail = new Txt(), pct = new Txt(), name = h('b', 'step'), more = h('span', 'detail'), num = h('b', 'pct'), box = h('div', 'bigmap'), no = new Txt(), plate = h('b', 'number'); name.append(step.node); more.append(detail.node); num.append(pct.node, h('small', '', '%')); plate.append(no.node);
-  const el = h('section', mate ? 'load two' : 'load', still(), h('header', '', titleSign(), p('sub', mate ? 'Special stage 7, wet tarmac, widened for two cars' : 'Special stage 7, wet tarmac')), box, h('div', 'state', mate ? plate : null, num, h('div', '', name, more)), mate?.el ?? null,
-    h('footer', 'hints', ...driveHints()));
-  // the drawing: a straight road until the stage is known, then it bends into the real one
-  const svg = markup(`<svg viewBox="0 0 ${MAP_W} ${MAP_H}" style="width:${rem(MAP_W)};height:${rem(MAP_H)}"><path class="case"/><g class="lanes"></g><g class="marks"></g></svg>`); box.append(svg);
-  const edge = svg.querySelector<SVGPathElement>('.case')!, marks = svg.querySelector<SVGGElement>('.marks')!, pos: Place = { x: 0, y: 0, a: 0 }, own = new Lane(mate ? -LANE : 0), his = mate ? new Lane(LANE, 'his') : null, lanes = his ? [his, own] : [own], wide = mate ? 1.4 : 1;
-  for (const c of ['out', 'road', 'done'] as const) for (const l of lanes) svg.querySelector('.lanes')!.append(l[c]); for (const l of lanes) svg.append(l.head);
-  const X = new Float32Array(PTS), Y = new Float32Array(PTS); let map: StageMap | null = null, scale = 1, oy = 0, curve = 0, last = performance.now(), dirty = true, end = PTS - 1, words: { e: Element; x: number; y: number; w: number }[] = [];   // end = the point that is the finish
-  const shape = () => {
-    const e = curve < .5 ? 4 * curve ** 3 : 1 - (2 - 2 * curve) ** 3 / 2, d: string[] = [];
-    for (let i = 0; i < PTS; i++) { const f = i / (PTS - 1); let x = EDGE + f * (MAP_W - 2 * EDGE), y = MAP_H / 2; if (map) { map.at(f * map.length, pos); x += (EDGE + pos.x * scale - x) * e; y += (oy + pos.y * scale - y) * e; } X[i] = x; Y[i] = y; d.push(x.toFixed(1) + ' ' + y.toFixed(1)); }
-    edge.setAttribute('d', 'M' + d.join('L')); for (const l of lanes) l.shape(X, Y, end);
-  };
-  shape();
+  const step = new Txt(), detail = new Txt(), pct = new Txt(), name = h('b', 'step'), more = h('span', 'detail'), num = h('b', 'pct'), no = new Txt(), plate = h('b', 'number'), big = new BigMap(!!mate); name.append(step.node); more.append(detail.node); num.append(pct.node, h('small', '', '%')); plate.append(no.node);
+  const el = h('section', mate ? 'load two' : 'load', still(), h('header', '', titleSign(), p('sub', mate ? 'Special stage 7, wet tarmac, widened for two cars' : 'Special stage 7, wet tarmac')), big.el, h('div', 'state', mate ? plate : null, num, h('div', '', name, more)), mate?.el ?? null, h('footer', 'hints', ...driveHints()), mate?.quit ?? null); let last = performance.now();
+  const road = mate && keptRoad(); if (road) big.setMap(road, true); mate?.draws(big);
   return {
     el, ok: () => mate?.ok() ?? false,
-    set(f, s, more) { own.target = Math.max(own.target, Math.min(1, f)); if (s) step.set(s); if (more !== undefined) detail.set(more); },
-    setMap(m) {
-      map = m; end = Math.round(m.finish / m.length * (PTS - 1)); scale = (MAP_W - 2 * EDGE) / m.w; oy = (MAP_H - m.h * scale) / 2; const n = (v: number) => v.toFixed(1); let t = '';
-      /** page coordinates beside the road: `off` to the right of the driving direction, `on` ahead */
-      const at = (s: number, off: number, on = 0) => { m.at(s, pos); return [EDGE + pos.x * scale - Math.sin(pos.a) * off + Math.cos(pos.a) * on, oy + pos.y * scale + Math.cos(pos.a) * off + Math.sin(pos.a) * on]; };
-      const label = (s: number, off: number, text: string) => { const [x, y] = at(s, off * wide), side = Math.sin(pos.a) * -Math.sign(off); t += `<text x="${n(x)}" y="${n(y)}" class="${side > .45 ? 'start' : side < -.45 ? 'end' : ''}">${text}</text>`; };
-      for (const c of m.corners) if (c.s0 < m.finish - 40) label(c.apex, -c.side * 30, c.grade === 1 ? 'hairpin' : String(c.grade)); if (m.jump) label(m.jump, 30, 'jump');
-      for (const s of [...m.splits, m.finish]) { const a = at(s, -14 * wide), b = at(s, 14 * wide); t += `<path class="split" d="M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}"/>`; }
-      const b = (s: number, off: number, on: number, d: string) => { const [x, y] = at(s, off, on); t += `<g class="post" transform="translate(${n(x)} ${n(y)})">${d}</g>`; }; b(0, 0, -46 * wide, START_BOARD); b(m.finish, 44 * wide, 0, FINISH_BOARD);
-      marks.innerHTML = t; svg.classList.add('known'); dirty = true; if (his) words = [...marks.querySelectorAll('text')].map(e => { const w = e.textContent!.length * 6, k = e.getAttribute('class'); return { e, x: +e.getAttribute('x')! + (k === 'start' ? w : k === 'end' ? -w : 0), y: +e.getAttribute('y')!, w }; });
-    },
+    set(f, s, more) { big.own.target = Math.max(big.own.target, Math.min(1, f)); if (s) step.set(s); if (more !== undefined) detail.set(more); },
+    setMap(m) { big.setMap(m); },
     tick() {
-      const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; if (map && curve < 1) { curve = Math.min(1, curve + dt / 1.2); dirty = true; } if (dirty) { shape(); dirty = false; }
-      if (mate && his) { mate.tick(dt); his.target = mate.here ? mate.far : 0; el.classList.toggle('both', mate.here); const [a, b] = mate.numbers; own.no.set(a); no.set(a); his.no.set(b); } for (const l of lanes) l.tick(dt);
-      for (const w of words) w.e.classList.toggle('under', lanes.some(l => (l === own || mate!.here) && Math.hypot(Math.max(0, Math.abs(l.cx - w.x) - w.w), Math.max(0, Math.abs(l.cy - w.y) - 9)) < 22));   // a number steps aside while a disc passes
-      pct.set(String(Math.floor(own.shown * 100 + 1e-6)));
+      const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
+      if (mate && big.his) { mate.tick(dt); big.met = mate.met; el.classList.toggle('both', mate.met); const [a, b] = mate.numbers; big.own.no.set(a); no.set(a); big.his.no.set(b); }
+      big.tick(dt); pct.set(String(Math.floor(big.own.shown * 100 + 1e-6)));
     },
   };
 }
 
 // ------------------------------------------------------------------ controls
-const CONTROLS: [group: string, rows: [string, string, string][]][] = [
+export type Keys = [group: string, rows: [what: string, keys: string, pad: string][]];
+const CONTROLS: Keys[] = [
   ['Driving', [['Throttle', '↑ / W', 'RT'], ['Brake, reverse', '↓ / S', 'LT'], ['Steer', '← → / A D', 'Left_stick'], ['Handbrake', 'Space', 'A'], ['Gear up, gear down', 'E Q / Shift Z', 'RB LB'], ['Back to the road', 'R', 'Y']]],
   ['View', [['Camera', 'C', 'X'], ['Look back', 'V', 'B'], ['Look around, zoom', 'Mouse drag, Wheel', 'Right_stick'], ['Instruments on, off', 'H', ''], ['Full screen', 'F', '']]],
   ['Stage', [['Pause', 'Esc / P', 'Menu'], ['Restart', 'Enter', 'View']]]];
-export function controlsPage(): HTMLElement {
-  const body = h('div', 'body', h('header', '', h('h2', '', 'Controls'), h('span', 'th', 'Keyboard'), h('span', 'th', 'Gamepad')));
-  for (const [g, rows] of CONTROLS) { const f = h('div', 'group', h('h3', '', g)); for (const [a, k, b] of rows) f.append(h('span', 'name', a), keys(k), b ? pads(b) : h('span')); body.append(f); } return body;
+/** race = nothing stands still there and nobody starts again: other words, and the keys that only two need (more) */
+export function controlsPage(race = false, more: Keys[1] = []): HTMLElement {
+  const body = h('div', more.length ? 'body dense' : 'body', h('header', '', h('h2', '', 'Controls'), h('span', 'th', 'Keyboard'), h('span', 'th', 'Gamepad')));
+  for (const [g, rows] of race ? [...CONTROLS.slice(0, 2), ['Race online', [['Menu, no pause', 'Esc / P', 'Menu'], ...more]] satisfies Keys] : CONTROLS) { const f = h('div', 'group', h('h3', '', g)); for (const [a, k, b] of rows) f.append(h('span', 'name', a), keys(k), b ? pads(b) : h('span')); body.append(f); } return body;
 }
 
 // ------------------------------------------------------------------ credits

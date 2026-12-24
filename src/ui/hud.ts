@@ -8,6 +8,7 @@ import { Flag, Txt, h, markup } from './dom';
 import { bend } from './drawings';
 import { clock, delta, distance, speed, type Units } from './format';
 import type { Place, StageMap } from './map';
+import type { VoiceDesk } from '../net/voice';
 import { RaceLine } from './race';
 import { hint } from './widgets';
 
@@ -23,7 +24,7 @@ export class Hud {
   /** the player holds a gamepad: the texts name its buttons */
   pad = false;
   /** the opponent of an online race */
-  race: RaceView | null = null; private line2: RaceLine | null = null; private dot: HTMLElement | null = null;
+  race: RaceView | null = null; /** how he is called */ mate = ''; /** talking to him */ voice: VoiceDesk | null = null; /** a search for an opponent that goes on during the drive */ readonly quest = new Txt(); private line2: RaceLine | null = null; private dot: HTMLElement | null = null;
   // time
   private time = new Counter('9:59.9'); private pen = new Txt(); private penOn: Flag; private bestLine = h('div', 'best'); private best = new Txt(); private noBest = new Flag(this.bestLine, 'none'); private split = h('div', 'split'); private sName = new Txt(); private sTime = new Txt(); private sDelta = new Txt(); private sOn = new Flag(this.split, 'on'); private sFast = new Flag(this.split, 'fast'); private seen = 0; private lineEnd = -1; private before = 0; private fined = 0;
   // speed, gear, revs
@@ -44,7 +45,7 @@ export class Hud {
     this.note.append(this.arrow, txt('grade', this.nGrade), h('div', 'words', txt('text', this.nText), txt('next', this.nNext)), h('div', 'ahead', h('span', 'track', this.bar), txt('dist', this.nDist)));
     this.alarm.append(h('div', 'tape'), h('div', 'words', txt('big', this.aText), txt('small', this.aHelp)), h('div', 'tape')); this.map.append(this.car, txt('togo', this.togo));
     this.keys.append(...driveHints()); this.replay.append(h('b', '', 'Replay'), txt('t', this.rTime), hint('← →', 'wind', 'Stick'), hint('Space', 'hold', 'A'), hint('C', 'camera', 'X'), hint('Esc', 'time card', 'Menu'), txt('rate', this.rRate));
-    this.el.append(h('div', 'shade'), h('div', 'stage', h('div', 'now', this.time.el, pen), this.split, this.bestLine), this.note, this.map, h('div', 'cluster', rev, gear, h('div', 'v', this.speed.el, txt('unit', this.unit))), this.alarm, this.start.el, this.keys, this.replay);
+    this.el.append(h('div', 'shade'), h('div', 'stage', h('div', 'now', this.time.el, pen), this.split, this.bestLine, txt('quest', this.quest)), this.note, this.map, h('div', 'cluster', rev, gear, h('div', 'v', this.speed.el, txt('unit', this.unit))), this.alarm, this.start.el, this.keys, this.replay);
   }
 
   setMap(m: StageMap) {
@@ -55,7 +56,7 @@ export class Hud {
 
   /** The opponent: a line below the clock and a second dot on the map. */
   private duel(v: RaceView, s: HudState) {
-    if (!this.line2) { this.line2 = new RaceLine(); const st = this.el.querySelector('.stage')!; st.classList.add('two'); st.append(this.line2.el); this.dot = h('i', 'car his'); this.map.insertBefore(this.dot, this.car); } this.line2.update(v, s.time, s.phase === 'drive');
+    if (!this.line2) { this.line2 = new RaceLine(this.voice); const st = this.el.querySelector('.stage')!; st.classList.add('two'); st.append(this.line2.el); this.dot = h('i', 'car his'); this.map.insertBefore(this.dot, this.car); } this.line2.update(v, s.time, s.phase === 'drive', this.mate || undefined);
     if (this.stage) { const k = MAP / this.stage.w / 100; this.stage.at(v.progress * this.stage.length, this.pos); this.dot!.style.transform = `translate(${(this.pos.x * k).toFixed(4)}rem,${(this.pos.y * k).toFixed(4)}rem)`; this.dot!.style.opacity = v.left ? '0' : ''; }
   }
   /** Somebody pressed a key or moved the mouse: the replay shows its keys again. */

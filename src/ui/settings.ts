@@ -1,6 +1,7 @@
 /** The rows of the settings page, and the place where the settings are kept between visits. */
 import { DEFAULT_SETTINGS, type Settings } from '../types';
 import { clamp } from './format';
+import { VOICE_ROWS } from './voice_rows';
 
 const KEY = 'trollvei84.settings';
 /** Graphics and sharpness follow from the measurement at the start until somebody chooses them. Before that they are not kept: a visit while the computer was busy would set them for good. The first version kept them with every other change (no `v` in the entry); of those only what the measurement cannot have chosen counts. */
@@ -39,7 +40,7 @@ export const ROWS: Row[] = [
   choice('hud', 'Instruments', [[true, 'On'], [false, 'Off']], 'Off: only the car, the road and the time at the finish.'),
   scale('volume', 'Volume', 0, 1, .1, percent, 'Everything you hear.', 'Sound'),
   scale('engineVolume', 'Engine', 0, 1, .1, percent, 'Engine, turbo, gearbox.'),
-  scale('effectsVolume', 'Road and rain', 0, 1, .1, percent, 'Tyres, stones, water, wiper.'),
+  scale('effectsVolume', 'Road and rain', 0, 1, .1, percent, 'Tyres, stones, water, wiper.'), ...VOICE_ROWS,
 ];
 
 /** One step to the left or right; choices stop at the ends. */

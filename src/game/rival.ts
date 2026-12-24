@@ -12,8 +12,8 @@ import { clear, newBody, type Body } from '../physics/meet.ts';
 import { CAR, DT } from '../physics/params.ts';
 import { cos, exp, hypot, sin } from '../physics/num.ts';
 
-/** Numbers in front of a word: what it is, which race, how many steps the car has made since the countdown began, switches, how often it was put somewhere else, what the player does, help with the steering in percent, how far the bent car leans on what it has hit, penalties, the helmet, how old our own words are when they arrive there, ms. Then the car (Car.carry), then its driver (Driver.carry). */
-export const H = { kind: 0, race: 1, tick: 2, flags: 3, jumps: 4, steer: 5, throttle: 6, brake: 7, handbrake: 8, help: 9, leanX: 10, leanY: 11, fines: 12, headYaw: 13, headPitch: 14, headRoll: 15, age: 16, size: 17 } as const;
+/** Numbers in front of a word: what it is, which race, how many steps the car has made since the countdown began, switches, how often it was put somewhere else, what the player does, help with the steering in percent, how far the bent car leans on what it has hit, penalties, the helmet. Then the car (Car.carry), then its driver (Driver.carry). */
+export const H = { kind: 0, race: 1, tick: 2, flags: 3, jumps: 4, steer: 5, throttle: 6, brake: 7, handbrake: 8, help: 9, leanX: 10, leanY: 11, fines: 12, headYaw: 13, headPitch: 14, headRoll: 15, size: 16 } as const;
 export const KIND = 1;
 /** the computer drives (behind the finish) · gears by hand · stick, wheel · pedals with a way · nobody can touch the car · it is behind the finish */
 export const FLAG = { computer: 1, manual: 2, steer: 4, pedals: 8, loose: 16, done: 32 } as const;
@@ -23,6 +23,7 @@ const PAST = 512, BODY = 18;
 /** Where the own car was during the last second, in the steps in which the two could touch: that is what the opponent ran into when his steps are made once more. */
 export class Past {
   private a = new Float64Array(PAST * BODY); private at = new Int32Array(PAST).fill(-1); private out = newBody();
+  /** it does not hit him either (meet.ts) */ set gentle(on: boolean) { this.out.gentle = on; }
   clear() { this.at.fill(-1); }
   put(tick: number, b: Body) { const k = tick % PAST, o = k * BODY; this.a.set(b.pos, o); this.a.set(b.vel, o + 3); this.a.set(b.rot, o + 6); this.a.set(b.R, o + 9); this.at[k] = tick; }
   get(tick: number): Body | null { const k = tick % PAST, o = k * BODY, b = this.out, a = this.a; if (this.at[k] !== tick) return null; for (let i = 0; i < 3; i++) { b.pos[i] = a[o + i]; b.vel[i] = a[o + 3 + i]; b.rot[i] = a[o + 6 + i]; } for (let i = 0; i < 9; i++) b.R[i] = a[o + 9 + i]; return b; }
@@ -40,7 +41,7 @@ export class Rival {
   readonly car: CarState = newCarState(); readonly events: CarEvent[] = [];
   readonly body: Car; readonly driver: Driver;
   /** switches of the last word (FLAG), his penalties, step of the last word (−1 = nothing heard in this race) */
-  flags = 0; fines = 0; age = 0; heard = -1;
+  flags = 0; fines = 0; heard = -1;
   /** goes up when the car was put somewhere else */
   cuts = 0;
   /** how far the last guess was off, m (for tests and the numbers in the corner) */
@@ -54,7 +55,7 @@ export class Rival {
 
   /** A new race: the car stands at (s, d) and waits; `start` = steps of the countdown. */
   place(s: number, d: number, start: number) {
-    this.start = start; this.body.place(s, d); this.driver.reset(); this.body.body.mend(); this.fell.length = this.known = 0; this.spare.push(...this.words.splice(0)); this.heard = -1; this.flags = this.fines = this.age = this.jumps = 0; this.straight(); this.told.clear(); this.events.length = 0; this.cuts++; this.lean[0] = this.lean[1] = 0; this.head.fill(0); const i = this.inp; i.steer = i.throttle = i.brake = i.handbrake = 0;
+    this.start = start; this.body.place(s, d); this.driver.reset(); this.body.body.mend(); this.fell.length = this.known = 0; this.spare.push(...this.words.splice(0)); this.heard = -1; this.flags = this.fines = this.jumps = 0; this.straight(); this.told.clear(); this.events.length = 0; this.cuts++; this.lean[0] = this.lean[1] = 0; this.head.fill(0); const i = this.inp; i.steer = i.throttle = i.brake = i.handbrake = 0;
     this.body.write(this.a); this.body.write(this.b); copyCar(this.b, this.car);
   }
 
@@ -72,7 +73,7 @@ export class Rival {
   /** Posts that fall only in the steps that are made again stand once more, and those that nobody else has seen fall within a second. */
   private stand(world: Uint8Array, from: number, now: number) { const F = this.fell; let n = 0; for (const q of F) { if (world[q.index]) continue; if (q.tick >= from || now - q.tick > 480) this.body.body.broken[q.index] = 0; else F[n++] = q; } F.length = n; }
   private take(m: Float32Array) {
-    const f = this.flags = m[H.flags], i = this.inp, q = this.mode; this.heard = m[H.tick]; this.fines = m[H.fines]; this.age = m[H.age]; i.steer = m[H.steer]; i.throttle = m[H.throttle]; i.brake = m[H.brake]; i.handbrake = m[H.handbrake]; q.help = m[H.help] / 100; q.gearbox = f & FLAG.manual ? 'manual' : 'auto'; q.analogSteer = (f & FLAG.steer) > 0; q.analogPedals = (f & FLAG.pedals) > 0; this.lean[0] = m[H.leanX]; this.lean[1] = m[H.leanY]; for (let k = 0; k < 3; k++) this.head[k] = m[H.headYaw + k]; this.driver.carry(m, this.body.carry(m, H.size, true), true);
+    const f = this.flags = m[H.flags], i = this.inp, q = this.mode; this.heard = m[H.tick]; this.fines = m[H.fines]; i.steer = m[H.steer]; i.throttle = m[H.throttle]; i.brake = m[H.brake]; i.handbrake = m[H.handbrake]; q.help = m[H.help] / 100; q.gearbox = f & FLAG.manual ? 'manual' : 'auto'; q.analogSteer = (f & FLAG.steer) > 0; q.analogPedals = (f & FLAG.pedals) > 0; this.lean[0] = m[H.leanX]; this.lean[1] = m[H.leanY]; for (let k = 0; k < 3; k++) this.head[k] = m[H.headYaw + k]; this.driver.carry(m, this.body.carry(m, H.size, true), true);
   }
 
   /** The own car makes the step `tick`: this one makes it too. own = the own car just before the contacts of that step, or null when nothing can touch. last = the last step before the picture. */

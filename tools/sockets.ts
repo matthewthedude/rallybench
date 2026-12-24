@@ -7,7 +7,7 @@ const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 export class Socket {
   /** a text or a Buffer has arrived; it is over (told once) */
-  onmessage = (_data) => {}; onclose = () => {}; /** when something was heard last, ms */ heard = Date.now();
+  onmessage = (_data) => {}; onclose = () => {}; /** when something was heard last, ms */ heard = Date.now(); /** the other side has said goodbye; otherwise the line was cut */ polite = false;
   stream; most; rest = Buffer.alloc(0); parts = []; kind = 0; size = 0; over = false;
   constructor(stream, head, most) {
     this.stream = stream; this.most = most; stream.setNoDelay(true); stream.setTimeout(0); stream.on('data', b => this.take(b)); for (const e of ['close', 'end', 'error']) stream.on(e, () => this.end()); if (head?.length) queueMicrotask(() => this.take(head));
@@ -30,7 +30,7 @@ export class Socket {
       if (n === 126) { if (r.length < 4) return; n = r.readUInt16BE(2); at = 4; } else if (n === 127) { if (r.length < 10) return; if (r.readUInt32BE(2)) return this.close(1009, 'too long'); n = r.readUInt32BE(6); at = 10; }
       if (kind >= 8 ? n > 125 || !last : n + this.size > this.most) return this.close(kind >= 8 ? 1002 : 1009, 'too long'); if (r.length < at + 4 + n) return;
       const body = Buffer.from(r.subarray(at + 4, at + 4 + n)); for (let i = 0; i < n; i++) body[i] ^= r[at + (i & 3)]; this.rest = r.subarray(at + 4 + n);
-      if (kind === CLOSE) return this.close(1000); if (kind === PING) { this.frame(PONG, body); continue; } if (kind === PONG) continue; if (kind === 0 ? !this.kind : this.kind || (kind !== TEXT && kind !== BYTES)) return this.close(1002, 'protocol');
+      if (kind === CLOSE) { this.polite = true; return this.close(1000); } if (kind === PING) { this.frame(PONG, body); continue; } if (kind === PONG) continue; if (kind === 0 ? !this.kind : this.kind || (kind !== TEXT && kind !== BYTES)) return this.close(1002, 'protocol');
       if (kind) this.kind = kind; this.parts.push(body); this.size += n; if (!last) continue; const all = this.parts.length > 1 ? Buffer.concat(this.parts) : body, k = this.kind; this.parts = []; this.kind = this.size = 0;
       if (k === BYTES) this.onmessage(all); else { let s; try { s = utf8.decode(all); } catch { return this.close(1007, 'text'); } this.onmessage(s); }
     }

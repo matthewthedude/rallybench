@@ -115,10 +115,12 @@ export interface Settings {
   volume: number;
   engineVolume: number;
   effectsVolume: number;
+  /** voice chat of an online race (src/net/voice.ts): how loud the other one is; the microphone is always open or only while a key is held, and which; the microphone, '' = the usual one */
+  voiceVolume: number; talk: 'on' | 'hold'; talkKey: string; microphone: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'high', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, volume: .8, engineVolume: 1, effectsVolume: 1,
+  quality: 'high', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, volume: .8, engineVolume: 1, effectsVolume: 1, voiceVolume: 1, talk: 'on', talkKey: 'KeyT', microphone: '',
 };
 
 /** Times of a run, seconds. */

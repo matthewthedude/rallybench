@@ -9,16 +9,20 @@ type Heard = Moment & { track?: { solids: ArrayLike<{ type: string }> } };
 
 /** The drive behind the menu and behind the time card is heard from farther away. */
 const BEHIND: Partial<Record<Phase, number>> = { menu: .4, finish: .6 };
+/** So far engine and road go back while somebody speaks: about 5 dB. */
+const BACK = .25;
 
 export class Sound {
-  private audio: GameAudio | null = null; private started = false; private ears = new Ears(); private far = new Ears(); private stopped = false; private hidden = false; private count = 0; private splits = 0; private phase: Phase | '' = ''; private volumes = [.8, 1, 1];
+  private audio: GameAudio | null = null; private started = false; private ears = new Ears(); private far = new Ears(); private stopped = false; private hidden = false; private count = 0; private splits = 0; private phase: Phase | '' = ''; private volumes = [.8, 1, 1]; private back = 0;
 
   /** race: an online race, the opponent is heard, too */
   async load(loader: Loader, race = false) { const a = new GameAudio(); const crash = loader.bytes('audio/crash.pack'); crash.catch(() => { }); await a.load(loader.base, undefined, await loader.bytes('audio/audio.pack'), crash, race); this.audio = a; this.volume(); }
   /** Browsers allow sound only after a key or a click. */
   unlock() { if (!this.audio || this.started) return; this.started = true; this.audio.start().catch(e => { this.started = false; console.warn('sound:', String(e)); }); }
   settings(s: Settings) { this.volumes = [s.volume, s.engineVolume, s.effectsVolume]; this.volume(); }
-  private volume() { const [a, b, c] = this.volumes; this.audio?.setVolumes(a * (this.phase && BEHIND[this.phase] || 1), b, c); }
+  private volume() { const [a, b, c] = this.volumes; const q = 1 - BACK * this.back; this.audio?.setVolumes(a * (this.phase && BEHIND[this.phase] || 1), b * q, c * q); }
+  /** The other one speaks (voice chat), 0 … 1: engine and road step back for him. */
+  talk(x: number) { if (Math.abs(x - this.back) < .02 && (x || !this.back)) return; this.back = x; this.volume(); }
   /** the page cannot be seen */
   hide(hidden: boolean) { this.hidden = hidden; this.audio?.setPaused(this.stopped || hidden); }
 
