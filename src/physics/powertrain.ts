@@ -15,7 +15,7 @@ export const COAST = { drag: .7, front: .12, lock: .25 };
 export const PULL = { rpm: 3800, gas: 6600, open: .02, bite: .15 };
 
 /** What the next step depends on. */
-const KEPT = ['w', 'gear', 'throttle', 'boost', 'clutch', 'limiter', 'shiftTime', 'shiftDir', 'target', 'from', 'clutchTorque', 'turbo', 'pressure', 'cut', 'load', 'lastFoot', 'popLeft', 'popWait', 'seed', 'centre', 'grab', 'coast', 'shock', 'P'];
+const KEPT = ['w', 'gear', 'throttle', 'boost', 'clutch', 'limiter', 'shiftTime', 'shiftDir', 'target', 'from', 'clutchTorque', 'turbo', 'pressure', 'cut', 'load', 'heat', 'raw', 'wait', 'seed', 'centre', 'grab', 'coast', 'shock', 'P'];
 
 export class Powertrain {
   readonly p: CarParams;
@@ -28,14 +28,16 @@ export class Powertrain {
   clutchTorque = 0;
   /** engine torque in the last step */
   torque = 0;
-  /** moment of the last pops in the exhaust, strength 0 … 1 (read and cleared by the car) */
+  /** something has gone off in the exhaust in this step, strength 0 … 1 (read and cleared by the car) */
   pop = 0;
-  private turbo = .34; private pressure = 0; private cut = 0; private load = 0; private lastFoot = 0; private popLeft = 0; private popWait = 0; private seed = 1; private centre = 1; private grab = 1; private coast = 0; private shock = 0;
+  private turbo = .34; private pressure = 0; private cut = 0; private load = 0; private seed = 1; private centre = 1; private grab = 1; private coast = 0; private shock = 0;
+  /** exhaust: how hot the pipe is, 0 … 1; how much the engine leaves unburnt if it stops burning everything now, 0 … 1; seconds until the next of it can go off */
+  private heat = 0; private raw = 0; private wait = 0;
   private P = new Float64Array(8); private ratio = new Float64Array(8);
 
   constructor(p: CarParams = CAR) { this.p = p; for (let g = 1; g <= 6; g++) this.ratio[g] = 8200 / RPM / (p.top[g - 1] / p.tyreR); this.ratio[7] = -8200 / RPM / (p.topReverse / p.tyreR); }
 
-  reset(rpm = 1050, gear = 1) { this.w = rpm / RPM; this.gear = this.target = this.from = gear; this.throttle = this.boost = this.pressure = this.load = this.lastFoot = this.cut = this.pop = this.popLeft = this.popWait = 0; this.turbo = .34; this.shiftTime = 9; this.shiftDir = 0; this.centre = this.grab = 1; this.coast = this.shock = 0; this.limiter = false; this.clutch = 0; this.seed = 1; this.P.fill(0); }
+  reset(rpm = 1050, gear = 1) { this.w = rpm / RPM; this.gear = this.target = this.from = gear; this.throttle = this.boost = this.pressure = this.load = this.cut = this.pop = this.heat = this.raw = this.wait = 0; this.turbo = .34; this.shiftTime = 9; this.shiftDir = 0; this.centre = this.grab = 1; this.coast = this.shock = 0; this.limiter = false; this.clutch = 0; this.seed = 1; this.P.fill(0); }
 
   /** The state as numbers, see Car.carry. */
   carry(a: Float32Array, o: number, read: boolean): number { return carry(this, KEPT, a, o, read); }
@@ -52,7 +54,29 @@ export class Powertrain {
     if (to > 6 || to < -1 || to === this.target || this.shifting) return false; this.from = this.gear; this.target = to; this.shiftDir = to > this.from ? 1 : -1; this.shiftTime = 0; return true;
   }
 
-  private rnd() { this.seed = (this.seed * 48271) % 2147483647; return this.seed / 2147483647; }
+  /** 0 … 1. The seed stays a small whole number: it goes over the network as a float with 24 bits. */
+  private rnd() { this.seed = (this.seed * 3877 + 29573) % 139968; return this.seed / 139968; }
+
+  /** Unburnt mixture that goes off in the exhaust. For eyes and ears only, it does not move the car.
+   *
+   * Foot off: the fuel on the walls of the inlet still evaporates, but there is no air for it. The first bang comes when that gas has gone down the pipe and is the loudest, then the rest in ever longer gaps, until the pipe or the engine is too slow for it.
+   * Gear up at full throttle: the charges of the spark cut go off together with the first one that burns again. The blip on the way down leaves a little too. Limiter: one bang with the first cut, then the control takes the fuel away as well and the engine only stutters.
+   * Clutch open and foot on the gas, at the start line or with the handbrake pulled: the turbo is kept turning by burning in the exhaust, in uneven bangs. `ended` = the limiter has just given the spark back. */
+  private exhaust(foot: number, ended: boolean) {
+    const rpm = this.w * RPM, held = this.clutch > .9 && !this.shifting && foot > .02 && rpm > 4200, q = held ? .8 : this.load * Math.min(rpm / 7000, 1), hot = .4 + .6 * this.heat, bang = UP.cut + .010; this.heat += (q - this.heat) * DT / (q > this.heat ? 1.2 : 4.5);
+    const go = (s: number, rest: number) => { this.pop = clamp(.12 + .92 * s, 0, 1); this.raw *= rest; };
+    if (held) { this.raw += (.7 * this.heat - this.raw) * DT / .13; this.wait -= DT; if (this.wait <= 0 && !this.limiter) { const x = this.rnd(); go(this.heat * (.15 + .5 * this.rnd()), 1); this.wait = .06 + .26 * x * x; } return; }
+    if (this.throttle > .22) {
+      const blip = this.shifting && this.shiftDir < 0; this.raw += (this.load * (blip ? 1 : .45 + .55 * this.boost) - this.raw) * DT / .13;
+      // a full second on top: the limiter was at work a moment ago
+      if (this.wait > 1) this.wait -= DT; else if (this.wait < .045 || this.wait > .09) this.wait = .045 + .045 * this.rnd();
+      if (this.shiftDir > 0 && this.shiftTime >= bang && this.shiftTime - DT < bang && foot > .5) { const s = this.raw * hot * (.68 + .26 * this.rnd()); if (s > .2) go(s, .5); }
+      if (ended) { if (this.wait < 1) { const s = this.raw * hot * (.6 + .3 * this.rnd()); if (s > .2) go(s, .8); } this.wait = 1.4; }
+      return;
+    }
+    if (this.wait > 1) this.wait = .045 + .045 * this.rnd(); this.raw -= this.raw * DT / .8; this.wait -= DT; if (this.wait > 0) return;
+    const s = this.raw * hot * sst(3300, 5200, rpm); if (s > .07) go(s, .6 + .25 * this.rnd()); this.wait = (.045 + .11 * this.rnd()) * (1 + 1.6 * (1 - this.raw));
+  }
 
   /** One step. foot = pedal 0 … 1, pedal = clutch 0 … 1 (pressed), wheel = speeds of the four wheels (rad/s, changed), road = torque of the road on them, brake = torque limits, release = 0 … 1 opens the drive to the rear axle, light = share of the weight that is off the ground. */
   step(foot: number, pedal: number, wheel: Float64Array, road: Float64Array, brake: Float64Array, release: number, light: number) {
@@ -67,7 +91,7 @@ export class Powertrain {
     // ---- throttle: foot, blip on the way down, spark cut on the way up, limiter
     let gas = foot; if (busy && !up && this.target > 0) { const want = this.ratioOf(this.target) * (wheel[0] + wheel[1] + wheel[2] + wheel[3]) * .25; gas = st < DOWN.gear + .02 ? clamp((want * 1.02 - this.w) * .05, 0, 1) : foot; }
     this.shock -= dt; const pulled = (release > .1 || this.shock > 0) && this.gear !== 0; this.grab = pulled ? Math.max(0, this.grab - dt / PULL.open) : Math.min(1, this.grab + dt / PULL.bite); if (this.grab < 1 && this.gear !== 0) { const want = Math.max(Math.abs(G) * Math.abs(wheel[0] + wheel[1]) * .5, (foot > .3 ? PULL.gas : PULL.rpm) / RPM); if (pulled || this.w < want) gas = clamp((want - this.w) * .03, 0, 1); }
-    this.throttle += (gas - this.throttle) * (1 - exp(-dt / (gas > this.throttle ? .035 : .022))); this.cut -= dt; if (rpm > p.limiter) this.cut = .028; this.limiter = this.cut > 0; const spark = this.limiter || (busy && up) ? 0 : 1;
+    this.throttle += (gas - this.throttle) * (1 - exp(-dt / (gas > this.throttle ? .035 : .022))); this.cut -= dt; if (rpm > p.limiter) this.cut = .028; const held = this.limiter; this.limiter = this.cut > 0; const spark = this.limiter || (busy && up) ? 0 : 1;
     // a half open throttle lets nearly all the air through that a slow engine can take
     const air = 1 - pow(1 - this.throttle, 3.2 - 2.2 * Math.min(rpm / 8200, 1));
     // ---- turbo: the shaft has inertia, the pressure collapses when the throttle shuts (same law as the sound of the film)
@@ -93,8 +117,6 @@ export class Powertrain {
       b = brake[2] * dt; o = P[6]; x = clamp(o + w2 / iW, -b, b); P[6] = x; w2 -= (x - o) * iW; b = brake[3] * dt; o = P[7]; x = clamp(o + w3 / iW, -b, b); P[7] = x; w3 -= (x - o) * iW;
     }
     this.clutchTorque = P[0] / dt; this.w = Math.max(we, 60); wheel[0] = w0; wheel[1] = w1; wheel[2] = w2; wheel[3] = w3;
-    // ---- unburnt mixture going off in the exhaust: foot off at high revs, spark cut, limiter
-    if (this.lastFoot > .5 && foot < .2 && rpm > 4600) { this.popLeft = 1 + Math.floor(this.rnd() * 4); this.popWait = .06 + .1 * this.rnd(); } this.lastFoot += (foot - this.lastFoot) * .05; if (st <= dt * 1.5 && up && this.load > .5) { this.popLeft = Math.max(this.popLeft, this.rnd() < .55 ? 1 : 0); this.popWait = .035; } if (this.limiter && this.popLeft === 0 && this.rnd() < .02) { this.popLeft = 1; this.popWait = .01; }
-    if (this.popLeft > 0) { this.popWait -= dt; if (this.popWait <= 0) { this.pop = .35 + .65 * this.rnd(); this.popLeft--; this.popWait = .035 + .16 * this.rnd(); if (foot > .4 && this.popLeft > 0) this.popLeft = 0; } }
+    this.exhaust(foot, held && !this.limiter);
   }
 }

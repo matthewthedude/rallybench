@@ -8,13 +8,13 @@ from out_lib import *
 from concurrent.futures import ThreadPoolExecutor
 from scipy.fft import irfft2, rfft2
 
-o_ = args(size=4096, margin=6, lo=0.0, hi=0.0); S, CELL = int(o_["size"]), 2; G = S // CELL
+o_ = args(size=4096, margin=6, lo=0.0, hi=0.0, rounds=3); S, CELL = int(o_["size"]), 2; G = S // CELL
 z = np.load(path("charts.npz")); U, chart, obj, role, V, T, seen, hero = (z[k] for k in ("U", "chart", "obj", "role", "V", "T", "seen", "hero")); names = [str(n) for n in z["names"]]; U = U.astype(float); K = chart.max() + 1
 # texel density relative to the plain body panels; the cockpit camera looks along the bonnet and at the mirrors
 DENS = [(r"BACK_", .22), (r"HEAD_REFLECTOR", 1.8), (r"AUX_REFLECTOR", 1.2), (r"HEAD_LENS|AUX_LENS", .5), (r"HEAD_BULB|AUX_BULB|HEAD_PARK", 1.0), (r"BONNET$|MIRROR_SHELL|AUX_SHELL|AUX_RIM|VENT_LOUVRE|WASHER_JET|PIN_|AUX_STAY|AUX_BAR|AUX_FOOT|AUX_SPACER", 2.0), (r"MIRROR_SAIL|SEAL_DOOR|SEAL_WS|COWL", 1.6), (r"SEAL_QUARTER|FRIT", 1.1), (r"MIRROR_GLASS", .7), (r"DECAL_", 2.0), (r"PLATE_REAR|BADGE", 1.7), (r"TAIL_|CORNER_|SHEET_|txt|HUB_CAP|NUTS", 1.5),
         (r"WING|HATCH$|BUMPER_[FR]_FACE|MONO|DOOR_[LR]|DUCKTAIL|SPOILER|FLAP$|HANDLE|PILLAR_VENT|ROOF_SCOOP|GLASS_DOOR", 1.0), (r"ROOF|SKIRT|GLASS_|FRONT_LIP|GRILLE|NOSE|BUMPER|MUDFLAP", .85), (r"RIM_|TYRE_", .85), (r"DISC|CALIPER|UPRIGHT|CALTEXT", .6), (r"GAP_|DUCT|GUTTER|DRIP|TAIL_GASKET|BONNET_SEAL|SEAL_REAR", .6),
         (r"STRUT|SPRING|ARM_|ROD_|TIE_|SHAFT|EXHAUST|SILENCER|TOW", .45), (r"LINER|SUMP|INTERCOOLER|RADIATOR|VENT_TRAY|SCOOP_VOID", .28), (r"FLOOR_PAN|CHASSIS|SILL_BOX|TANK|GEARBOX|CROSSMEMBER|DIFF|BAY_BLOCK", .18)]
-fac = np.array([next((d for rx, d in DENS if re.match(rx, base_name(n))), .8) for n in names]); area = np.abs(tri_area(np.concatenate([U, np.zeros(U.shape[:2] + (1,))], -1))); D = np.bincount(chart, area * fac[obj], K) / (np.bincount(chart, area, K) + 1e-20)
+fac = z["dens"] if "dens" in z else np.array([next((d for rx, d in DENS if re.match(rx, base_name(n))), .8) for n in names]); area = np.abs(tri_area(np.concatenate([U, np.zeros(U.shape[:2] + (1,))], -1))); D = np.bincount(chart, area * fac[obj], K) / (np.bincount(chart, area, K) + 1e-20)
 vis = np.bincount(chart, area * np.minimum(seen[:, 0] / .12, 1), K) / (np.bincount(chart, area, K) + 1e-20); hr = np.bincount(chart, hero > 0, K) > 0; D *= np.where(hr, 1.0, np.clip(vis, .35, 1) ** .5); D = np.where(hr, np.maximum(D, 1.0), D); a_ = np.bincount(chart, area * (role == 0), K)
 
 # ---- turn every chart so that its box is as small as possible
@@ -75,7 +75,7 @@ def mask_shape(c, s, k): f = s * D[c] / CELL; w, h = np.ceil(ext[c] * f).astype(
 # ---- the largest scale that still fits
 W = (area * D[chart] ** 2).sum(); lo, hi = o_["lo"] or math.sqrt(.60 / W) * S, o_["hi"] or math.sqrt(.82 / W) * S; best = None; n = 6
 if lo == hi: r = pack(lo); best = (lo, r[0]) if r else sys.exit("does not fit"); log("fits, occupied", round(float(r[1]), 3))
-for it in range(3 if lo < hi else 0):
+for it in range(int(o_["rounds"]) if lo < hi else 0):
     ss = np.linspace(lo, hi, n + 2)[1:-1] if best else np.linspace(lo, hi, n)
     with ThreadPoolExecutor(n) as ex: rr = list(ex.map(pack, ss))
     fit = [i for i, r in enumerate(rr) if r]; log("tried", [f"{s:.0f}" + (f" ok {r[1]:.2f}" if r else " no") for s, r in zip(ss, rr)])

@@ -1,6 +1,6 @@
 # Sound
 
-The sound of the film, made live: a turbocharged five-cylinder engine heard from inside a stripped cabin, straight-cut gears, water and stones against the floor, rain, wiper, wind, and the same car from outside between wet trees. Nothing is recorded. The film synthesised its sound offline in Python; the game does the same with the same formulas while you drive.
+The sound of the film, made live: a turbocharged five-cylinder engine heard from inside a stripped cabin, straight-cut gears, water and stones against the floor, rain, wiper, wind, and the same car from outside between wet trees. Only crashes and the bangs in the exhaust are cut from recordings. The film synthesised its sound offline in Python; the game does the same with the same formulas while you drive.
 
 | File | Contents |
 |---|---|
@@ -8,15 +8,17 @@ The sound of the film, made live: a turbocharged five-cylinder engine heard from
 | `src/audio/controls.ts` | page side: car, weather, camera and damage become one row of 64 numbers and a list of events |
 | `src/audio/worklet.ts` | audio thread: hands rows to the synthesiser, blocks of 128 samples to the browser |
 | `src/audio/synth.ts` | the synthesiser: clock, mix, cabin, recorder, master. Runs in Node too |
-| `src/audio/engine.ts` | exhaust, intake, shaking of the block, gears, turbo, shots in the exhaust |
+| `src/audio/engine.ts` | exhaust, intake, shaking of the block, gears, turbo, crackle in the exhaust |
+| `src/audio/bangs.ts` | backfires: which recorded bang, how loud, how far the engine steps back for it |
 | `src/audio/pair.ts` | two cars in an [online race](race.md): a second synthesiser for the opponent |
 | `src/audio/radio.ts`, `gate.ts`, `gate_worklet.ts` | [voice chat](voice.md) of an online race: microphone, its gate, the voice of the opponent. A sound graph of its own |
 | `src/audio/road.ts` | everything else: tyres, water, stones, suspension, wind, rain, wiper, scraping, forest |
 | `src/audio/crash.ts` | crashes: what is heard and when: blows, glass, parts that fall, what hangs loose afterwards |
-| `src/audio/clips.ts` | reads the recordings of the crashes and plays them |
+| `src/audio/clips.ts` | reads the recordings of crashes and backfires and plays them |
 | `src/audio/space.ts` | the car heard from outside: travel time, distance, direction, echo of the wood |
 | `src/audio/dsp.ts`, `simd.ts`, `kit.ts` | filters, convolution, noise loops, limiter; fast inner loop in WebAssembly; reading of the data |
 | `public/assets/audio/crash.pack` | 2.0 MB: the recordings of the crashes, one Opus file, made by `pipeline/audio/clips.py` |
+| `public/assets/audio/bang.pack` | .13 MB: the recordings of the backfires, made by `pipeline/audio/bangs.py` and `clips.py` |
 | `public/assets/audio/audio.pack` | 1.7 MB: impulse responses, short sounds, spectra of the noises, balance of the film's mix |
 
 ## Use
@@ -34,7 +36,7 @@ audio.update(car, events, weather, view, dt, damage);         // every picture; 
 
 ## How it works
 
-*Engine.* Every firing is an event: order 1-2-4-5-3, small differences from cylinder to cylinder and from cycle to cycle, gas flow through the valve, five runners of unequal length, a pressure wave that gets steeper on its way down the pipe, hiss of the jet. That gives the half orders that make such an engine growl. Unburnt mixture explodes after the ignition cut of a gear change, on the overrun and on the limiter. The film never went below 5300 rpm; below that the gas flow lasts nearly the same time instead of the same angle, otherwise the idle is only a hum.
+*Engine.* Every firing is an event: order 1-2-4-5-3, small differences from cylinder to cylinder and from cycle to cycle, gas flow through the valve, five runners of unequal length, a pressure wave that gets steeper on its way down the pipe, hiss of the jet. That gives the half orders that make such an engine growl. Unburnt mixture crackles quietly on the overrun, behind the ignition cut of a gear change and on the limiter; what bangs is asked for by the physics. The film never went below 5300 rpm; below that the gas flow lasts nearly the same time instead of the same angle, otherwise the idle is only a hum.
 
 *Inside.* Each source goes from its place through sheet metal and cabin to a microphone beside the driver (ten places, impulse responses). Then comes the recorder of the film: one small microphone close to its limit, so loud things push each other away.
 
@@ -56,6 +58,13 @@ Loudest .4 s of a blow while the car stands with its engine idling (which alone 
 | Boulder, from the seat | -20.7 | -15.3 | -11.8 | -11.3 | -10.3 | -9.4 |
 | Tree, from outside | -19.1 | -13.3 | -11.5 | -11.0 | -9.6 | -9.1 |
 | Boulder, from outside | -19.1 | -13.6 | -11.1 | -10.7 | -9.7 | -8.9 |
+
+*Backfires.* When something goes off in the exhaust and how hard is up to the [physics](physics.md#backfires) alone, so bang, flame and the light on the road are one thing. A volley is quicker than the pictures, therefore every event brings its age along and waits for its place between two of them. `bangs.ts` plays real ones ([sources](sounds.md)): three strengths, six versions of each, as they are close behind the car and as they are in its bare cabin.
+
+- A real bang is one blow: up within a millisecond, 10 dB down after 5 to 15 ms, then the answer of the ground. It stands 20 to 30 dB above the engine. The compressors that hold the engine together would press it flat, so it goes past them, and the engine steps back for a twentieth of a second.
+- From a certain strength on a bang gets longer, not louder. One needle above everything else would make the limiter at the end push down the rest of the sound, and the rest of the bang with it.
+- Against the engine at full throttle the .1 s of a middle or hard one are 6 to 6.5 dB louder for the camera behind the car and 4 to 5 dB from the seat, a soft one 1.5 and 3.5.
+- Until the recordings are there, `Engine.backfire` makes the bangs out of the short sounds of the synthesiser.
 
 *What hangs loose* accompanies the drive for minutes and stays behind the engine. A bonnet that is only held by its catch flutters and bangs in the wind, a bumper or a skirt drags over the road in gusts, never regularly: each adds 1 dB to the drive at most. Without a side window wind and engine come in, 1.5 dB more at 100 km/h. The radiator hisses for some seconds and then whispers. While nothing is broken all this is skipped, and the sound is the same to the last bit as without `crash.ts`.
 
@@ -94,12 +103,14 @@ python pipeline/audio/film_run.py test/audio_run.json $BUILD_DIR/audio/cams.json
 python pipeline/audio/reference.py                # the film's own sound as WAV, 80 s on a fast desktop
 node   pipeline/audio/live.mjs                    # the same scenes live
 python pipeline/audio/compare.py pictures=out     # tables and spectrograms
+python pipeline/audio/bangs.py RECORDINGS OUT && python pipeline/audio/clips.py OUT public/assets/audio/bang.pack rate=128    # backfires, from the five files in sounds.md
 ```
 
 ## Tests
 
 - `test/audio.html`: sliders for car, road and weather, all events, crashes and what they leave behind, the drive of the film, the demonstration drive, a running spectrogram. `?check=offline` and `?check=live` test the audio thread and leave the result in `window.__result`; `?check=offline&crash=1` with four crashes a second.
 - `node test/crash.test.ts` (20 s): louder with every step, never twice the same, a whole car the same to the last bit, everything at once within its time.
+- `node test/bangs.test.ts` (6 s): every recording begins at once whatever the decoder does; from the seat and from outside louder with every step of the strength, no two alike, the engine steps back and returns, no overload; twenty a second within their time.
 - `node test/audio_crash.ts folder only=ladder,drag cam=in`: single crashes as WAV without a game, and their loudness.
 - `node test/audio_game.ts out.wav from=line seconds=30 auto=1`: the real game drives without a picture, the sound goes into a file. Keys can be pressed (`keys=ArrowUp:5-12,KeyC:8`), a replay can follow (`replay=20`), the car can be struck (`blow=8@front:12`) or put in front of a tree (`crash=1@tree15`); with `shots=0` nothing explodes in the exhaust, so whatever still crackles is a mistake.
 - `node test/audio_race.ts out=folder`: both cars in one sound, how loud he is against the own car, and what it costs.

@@ -635,6 +635,8 @@
 .fatal h1 { margin-bottom: .34rem; font-size: .8rem; line-height: 1.1; text-wrap: balance; }
 .fatal p { margin-bottom: .16rem; text-wrap: pretty; }
 .fatal .table { display: grid; grid-template-columns: 2.2rem 1fr; row-gap: .1rem; margin: .06rem 0 .4rem; }
+.fatal .switches { display: grid; justify-items: start; row-gap: .08rem; margin: .06rem 0 .4rem; }
+.fatal code { font: inherit; color: var(--sign); user-select: all; -webkit-user-select: all; cursor: text; }
 .fatal .small { font-size: .22rem; color: var(--dim); text-wrap: balance; }
 .ui .again { margin-top: .26rem; padding: 0 .34rem; font-size: .34rem; font-weight: 700; line-height: .7rem; color: var(--ink); background: var(--sign); box-shadow: inset 0 0 0 .05rem var(--sign), inset 0 0 0 .08rem var(--ink); }
 

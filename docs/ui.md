@@ -94,7 +94,7 @@ Menu, pause and *Race online* say under the title, in low windows in the corner,
 | `contact.ts`, `bell.ts` | the choice of contact, the sound of the interface |
 | `voice.ts`, `voice_rows.ts`, `voice.css` | voice chat: switch, what the paper says, signs, keys; its settings |
 | `handheld.ts`, `handheld.css`, `device.ts` | the page for phones and tablets, and who gets it |
-| `nogpu.ts` | the page for browsers without WebGPU |
+| `nogpu.ts` | the page for browsers without WebGPU. On Linux it names the graphics cards for which Chrome switches WebGPU on by itself, and the two addresses for all others |
 | `pages.ts`, `widgets.ts` | the pages; lists, rows of settings, key caps |
 | `hud.ts`, `digits.ts`, `clock.ts` | instruments, rolling figures, start clock |
 | `map.ts` | drawing of the stage, finds the corners in the centre line; start, finish and splits come from `src/game/stage.ts` |

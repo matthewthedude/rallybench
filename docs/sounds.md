@@ -1,4 +1,6 @@
-# Sources of the crash sounds
+# Sources of the recorded sounds
+
+## Crashes
 
 The sounds of `public/assets/audio/crash.pack` were cut, filtered, slowed down or sped up and layered from 64 recordings on [Freesound](https://freesound.org); low push, some ringing of the body, leaves and wind were synthesised in addition. All 64 are marked as public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)) there. Thank you!
 
@@ -70,3 +72,15 @@ The names in the last column are those in the pack (`src/audio/crash.ts`).
 | [Tall dead tree splintering then falling to ground with crashing Impact](https://freesound.org/people/ozymandias37/sounds/869103/) | ozymandias37 | `hit_tree` |
 | [Plastic break](https://freesound.org/people/timtimmerson58/sounds/869580/) | timtimmerson58 | `glass_lamp` |
 | [Car Headlight Smashing Inside Garage](https://freesound.org/people/tonu.muzic/sounds/877216/) | tonu.muzic | `glass_lamp` |
+
+## Backfires
+
+The bangs of `public/assets/audio/bang.pack` were cut out of five recordings from the same place and layered (`pipeline/audio/bangs.py`); the low push of the gas was synthesised, and so was the way through the cabin. All five are marked as public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)) too. Thank you!
+
+| Recording | By | Used in |
+| --- | --- | --- |
+| [Car Antilag (No cleanup, 32float)](https://freesound.org/people/modusmogulus/sounds/797835/) | modusmogulus | body of nearly all bangs |
+| [Supercar rev](https://freesound.org/people/richwise/sounds/478756/) | richwise | body of one hard and one middle bang |
+| [Car driving past 12 (with revs)](https://freesound.org/people/EwanPenman11/sounds/659548/) | EwanPenman11 | tail of all bangs, crack of some |
+| [Car drives past 4 (multiple cars)](https://freesound.org/people/EwanPenman11/sounds/659559/) | EwanPenman11 | crack, second bang |
+| [Wildcards Drag Race 2025](https://freesound.org/people/inspire153/sounds/828733/) | inspire153 | crack |

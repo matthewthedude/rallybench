@@ -10,14 +10,14 @@ Shapes are written `[rows, columns]`. "oct16" = octahedral unit vector as 2 × s
 
 ## `car/` – cabin, driver, steering wheel, outside
 
-One *set* = one `.pack` + its atlas pictures. Sets: `cabin`, `driver`, `wheel`, `exterior`.
+One *set* = one `.pack` + its atlas pictures. Sets: `cabin`, `driver`, `wheel`, `exterior`, `floor` (the [underbody](car_under.md)).
 
 **`car/<set>.pack`**
 
 * `vb` u8 `[verts, 20]`, hint vertex:
   | bytes | type | content |
   | --- | --- | --- |
-  | 0–7 | unorm16x4 | xyz inside the box of its node (`pos = lo + size · v`), w = bone (driver only): chain · 8192 + place · 1024, 0 = moves with its node |
+  | 0–7 | unorm16x4 | xyz inside the box of its node (`pos = lo + size · v`), w = bone (driver only): chain · 8192 + place · 1024, 0 = moves with its node. In the set `floor` w = share of the light that is missing (`floor_open` only) |
   | 8–11 | snorm16x2 | normal, oct16, car space of the rest pose |
   | 12–15 | snorm8x4 | tangent oct8 (xy), handedness ±1 (z), free (w) |
   | 16–19 | unorm16x2 | atlas uv, v = 0 at the top of the picture |
@@ -41,6 +41,10 @@ One *set* = one `.pack` + its atlas pictures. Sets: `cabin`, `driver`, `wheel`, 
 | `A_ind0…7.avif` | the same without the first hit of the light (bounces only), small (512²), `meta.indScale` |
 | `A_fill.avif` | inside sets only: light of the film's four soft lamps in the cabin (irradiance / π, RGB, all bounces, gain 1), `sqrt(value / meta.fillScale)` |
 | `A_emit.avif` | only if needed: emitted colour of lit keys and labels, sRGB, times `meta.emitScale` |
+
+**`car/floor.pack`** besides: `cut_exterior`, `cut_hurt`, `cut_under` u32 `[n]`: numbers of the triangles in the index buffers of `exterior`, `hurt` and `under` that the underbody replaces. `meta.bare` = the light maps are baked without a ground under the car. Draws have the kind `floor`; `floor_tail`, `floor_open` and `floor_lid…` are only drawn in some cases, see `meta.note`. `over` u32 `[n]` = triangles as numbers of points of `under.pack`: pieces of the engine bay that the underbody has too, drawn only for eyes above the floor of the car; `meta.over` = `[first, count]` per level.
+
+**`car/exterior_below.avif`** (atlas of `exterior`, 1024²): light from everything below the horizon of a car in free space: R = all of it, G and B = the same weighted with .5 + .5 sin and .5 + .5 cos of the azimuth.
 
 **`car/pano.pack`** – the cabin seen from its middle, for reflections: `lobes` u8 `[24, 128, 256]` (equirectangular, car space, row 0 = straight up, column 0 = straight back, to the right = clockwise; `sqrt(value / scale[i])`), `mask` u8 `[128, 256]` (255 = open window), `tint` u8 `[128, 256, 3]` sRGB mean colour. `meta.pos` = the point.
 
@@ -105,4 +109,4 @@ The first cell begins at −300 m (`meta.firstCell` = −30, 221 cells of `meta.
 
 ## `audio/`, `grade/`
 
-`audio/*` is private to `src/audio`: `audio.pack` belongs to the synthesiser, `crash.pack` holds the recordings of the crashes: `ogg` u8, one Opus file with a click in front, and in `meta` the place of the click (`mark`) and first sample and length of every version (`at`). `grade/film.pack`: `lut` f16 `[64, 64, 64, 4]`, the film curve of `post.py` over log₂ exposure of the three layers; `spark` f16 `[5, 256, 256, 2]`, the star around bright lamps; `window` u8 `[180, 320]`, where the windows are in the picture of the cockpit; `grain_<width>` i8 `[512, 512]`, grain for six widths of the picture; `meta` = range, matrices, exposure, lens, flare and the looks of the film ([film.md](film.md)).
+`audio/*` is private to `src/audio`: `audio.pack` belongs to the synthesiser, `crash.pack` holds the recordings of the crashes, `bang.pack` those of the backfires: `ogg` u8, one Opus file with a click in front, and in `meta` the place of the click (`mark`) and first sample and length of every version (`at`). `grade/film.pack`: `lut` f16 `[64, 64, 64, 4]`, the film curve of `post.py` over log₂ exposure of the three layers; `spark` f16 `[5, 256, 256, 2]`, the star around bright lamps; `window` u8 `[180, 320]`, where the windows are in the picture of the cockpit; `grain_<width>` i8 `[512, 512]`, grain for six widths of the picture; `meta` = range, matrices, exposure, lens, flare and the looks of the film ([film.md](film.md)).

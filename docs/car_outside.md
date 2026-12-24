@@ -9,6 +9,7 @@ The rally car of the film (`car.blend`, 3.3 million triangles, procedural materi
 | `exterior_prt0…7.avif` | 2048²: light transport of the 24 lobes of ARCHITECTURE.md, three per picture |
 | `exterior_emit.avif` | 2048²: the lamps while they burn |
 | `ground_ao.avif` | 512²: sky light on the ground under and around the car |
+| `exterior_below.avif` | 1024²: light from below for a car that is off the road or turned over, made with the [underbody](car_under.md) |
 
 ## Pipeline
 
@@ -39,6 +40,7 @@ All scripts are in `pipeline/car/`, intermediate files go to `BUILD_DIR/car_out/
 - **Lamps**: the draws carry `light` = head, aux, brake, rear, indicator, reverse. The film has no burning rear bulbs to look at, its chambers glow evenly; `out_pack.py` adds a bright middle and the small pictures of the bulb in the ribs of the glass.
 - **Second sides** (inner side of bumpers and arches, exhaust) use the texels of the front; painted panels use one dark texel. They lie .4 mm behind the first side, so the back faces of all opaque parts can be left out.
 - **Formulas of the game**: clear coat roughness = .04 + .65 · (1 − orm.r). Lamp: base · light + emit · `emitScale` · switch (0…1); `lampStrength` = radiance in the film. (The words in `meta` of the shipped pack are older in these two points.)
+- **Underside**: the floor, exhaust and guards of the film are rough. The game takes them out while loading and puts the set `floor` in their place, see [car_under.md](car_under.md).
 - **Known in the film too**: the rain gutter ends a little before the rear corner of the roof, which leaves a small dark gap.
 
 ## The second livery
@@ -60,4 +62,5 @@ The shipped files were made shortly before the last changes of the scripts. A ne
 
 - `out_charts.py`, `out_atlas.py`, `out_lamps.py`: the head and spot lamps get their real reflector bowls behind clear glass, and sheets that are seen from behind get texels of their own. Only the charts have been made this way; atlas, bakes and light were **never run to the end**. The shipped lamps are opaque lenses with the look inside painted on (`clear=1` in `out_lamps.py`, with an atlas without bowls).
 - `out_lod.py`: loose second sides below 3 cm² are left out, small gaps between them are closed, and the normals of level 0 are fitted without the weights against outliers. Meshes made, not shipped. The shipped pack still has about 50 loose dark bits near the windows.
+- `tyre_seam.py` was run on the finished `exterior.pack`: it closes the seam of the tread ([car_under.md](car_under.md)). After a new run of the steps above it has to follow again, and so have the packs that count its triangles (`hurt`, `floor`).
 - `out_pack.py`: the glow of the red lamps is part of the step `what=emit`. The shipped picture was made with the same formula by a separate script; the new step has not been run.

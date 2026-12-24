@@ -96,12 +96,22 @@ export function slowGpuNote(name: string): HTMLElement {
 }
 
 // ------------------------------------------------------------------ cannot run
+/** Who has WebGPU, and from which version on. State of December 2026, kept at github.com/gpuweb/gpuweb/wiki/Implementation-Status */
+const HAVE = [['Chrome, Edge', '113 or newer on Windows and Mac'], ['Safari', '26 or newer on Mac'], ['Firefox', '141 or newer on Windows, 147 on Macs with an Apple chip'], ['Linux', 'Chrome 144 or newer, not with every graphics card']];
+/** On Linux it depends on the graphics card. */
+const LINUX = [['Intel', 'Chrome 144 or newer, from the 11th Core generation on'], ['NVIDIA', 'Chrome 147 or newer on Wayland, driver 535 or newer'], ['Firefox', 'only the Nightly version']];
+/** With every other card there Chrome can do it, but does not dare to by itself. No page may open such an address, so it stands there to be copied. */
+const SWITCHES = ['chrome://flags/#enable-unsafe-webgpu', 'chrome://flags/#enable-vulkan'];
+const onLinux = () => /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+
 export function fatalPage(title: string, text: string[], reason = ''): HTMLElement {
   const again = h('button', 'again', 'Try again'); again.type = 'button'; again.addEventListener('click', () => location.reload()); const body = h('div', 'words', h('h1', '', title || 'This browser cannot show the stage'));
   if (title) for (const t of text) { if (t) body.append(p('', t)); }
   else {
-    const t = h('div', 'table'); for (const [b, v] of [['Chrome, Edge', '113 or newer on Windows and Mac'], ['Safari', '26 or newer on Mac'], ['Firefox', '141 or newer on Windows, 147 on Macs with an Apple chip'], ['Linux', 'Chrome 144 or newer, not with every graphics card']]) t.append(h('b', '', b), h('span', '', v));
-    body.append(p('', 'It is drawn with WebGPU. These browsers have it:'), t, p('small', 'Is yours on the list? Then turn on hardware acceleration in its settings and update the graphics driver.'));
+    const linux = onLinux(), t = h('div', 'table'); for (const [b, v] of linux ? LINUX : HAVE) t.append(h('b', '', b), h('span', '', v));
+    body.append(p('', `It is drawn with WebGPU. ${linux ? 'On Linux these have it:' : 'These browsers have it:'}`), t);
+    if (linux) { const s = h('div', 'switches'); for (const a of SWITCHES) s.append(h('code', '', a)); body.append(p('', 'With any other card, AMD too, it has to be switched on. Open both addresses in Chrome, choose Enabled, then restart it:'), s); }
+    body.append(p('small', 'Is yours on the list? Then turn on hardware acceleration in its settings and update the graphics driver.'));
   }
   if (reason) body.append(p('small', reason)); body.append(again); return h('section', 'fatal', still(), h('div', 'tape'), body, h('div', 'tape'));
 }

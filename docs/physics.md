@@ -69,7 +69,19 @@ The **steering help** (0 … 1) catches a tail that comes round too far, calms t
 | `scrape` | bodywork rubs along something, every .09 s (`side`, `solid`) | 12 m/s |
 | `bang` | a wheel reaches the rubber stop (`wheel`) | 3 m/s |
 | `liftOff`, `land` | all wheels in the air for .06 s; back on the ground | 108 km/h; falling with 3.5 m/s |
-| `backfire`, `shiftUp`, `shiftDown` | pops in the exhaust (lifting above 4600 rpm, changing up, limiter); the lever moves | full boost |
+| `backfire` | something goes off in the exhaust, see below | foot off at high revs, full boost, hot pipe |
+| `shiftUp`, `shiftDown` | the lever moves | full boost |
+
+## Backfires
+
+Unburnt mixture that reaches the hot exhaust goes off there. `exhaust()` in `powertrain.ts` keeps three numbers for it: how hot the pipe is (seconds of load heat it, more seconds cool it), how much the engine would leave unburnt if it stopped burning now, and the time until the next bang. They follow the engine, not a dice; chance only spreads strength and gaps, from the seed of the car, so a replay and the copy in a race bang the same. It moves nothing: pictures and sound only.
+
+* **Foot off:** the fuel on the walls of the inlet still evaporates, but the throttle is shut. The first bang comes about a tenth of a second later, when that gas has gone down the pipe, and is the hardest; the others follow in longer and longer gaps, each weaker, until engine or pipe are too slow for it. Below about 3300 rpm nothing happens.
+* **Gear up at full throttle:** one bang, 10 ms after the spark is back: the charges that were left out go off together with the first one that burns. The blip on the way down leaves a little too.
+* **Limiter:** one bang with the first cut, then the engine only stutters, until it has been off the limiter for .4 s.
+* **Clutch open and foot on the gas**, at the start line or with the handbrake pulled: the turbo is kept turning by burning in the exhaust, in uneven bangs.
+
+A drive of the computer has about 90 of them. Two thirds are weak ones, at the start line and behind the first bang when the foot is off the gas; about ten are hard.
 
 ## Rules of the stage
 

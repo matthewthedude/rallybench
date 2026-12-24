@@ -5,7 +5,7 @@ import type { Loader } from '../core/loader';
 import { WIDE } from '../world/wide';
 import type { DriverBody } from './body';
 import { Hurt } from './hurt';
-import { Car, SETS, type CarView, type DrawKind } from './car';
+import { BELLY, Car, SETS, type CarView, type DrawKind } from './car';
 import { MotionBlur } from './motion_blur';
 import { DEPTH, HDR, MOVE, VIEW_BYTES, depthState, entry, layoutOf } from './layouts';
 import type { FrameInput, WorldPart, WorldView } from './parts';
@@ -54,8 +54,12 @@ export class CarLayer {
     this.stale = true; await this.rival?.load(loader); this.wear();
   }
 
-  /** What is needed to show the car damaged. Comes after everything else; without it the car stays whole. */
-  async loadDamage(loader: Loader) { const h = new Hurt(this.R.gpu, this.car, this.R.frameLayout, this.car.code); await h.load(loader, this.R.textures); this.car.hurt = h; if (this.rival) { this.rival.car.hurt = h.twin(this.rival.car); this.wear(); } }
+  /** What is needed to show the car damaged, and its underbody. Comes after everything else; without the one the car stays whole, without the other its underside stays as rough as the film left it. */
+  async loadDamage(loader: Loader) {
+    const h = new Hurt(this.R.gpu, this.car, this.R.frameLayout, this.car.code), T = this.R.textures, faces = ['ccw', 'cw'] as const, C = this.car;
+    const [belly, hurt] = await Promise.allSettled([C.load(loader, T, 'floor').then(() => Promise.all([C.warm(['floor'], [], { depthOnly: true }), ...faces.flatMap(frontFace => [{ frontFace }, ...(this.rival ? [{ frontFace, fades: true }] : [])].map(o => C.warm(['floor'], [HDR], o)))])), h.load(loader, T)]);
+    if (belly.status === 'fulfilled') { h.addBelly(); C.bottom(h.triangles); } else console.warn('the underside of the car stays rough:', String(belly.reason)); if (hurt.status === 'rejected') throw hurt.reason; C.hurt = h; if (this.rival) { this.rival.car.hurt = h.twin(this.rival.car); this.wear(); }
+  }
   /** Two cars, two liveries: who opens the room drives the car of the solo game. own: it is the own car that wears the second one. */
   wear(own = this.swapped) { this.swapped = own; if (this.rival) for (const [c, on] of [[this.car, own], [this.rival.car, !own]] as const) { for (const [n, P] of this.car.second) if (on) c.paint.set(n, P); else c.paint.delete(n); c.hurt?.paint(); } }
   private swapped = false;
@@ -90,7 +94,7 @@ export class CarLayer {
   /** Shadow of the car on itself, before anything uses it. */
   encodeShadow(enc: GPUCommandEncoder, i: FrameInput) {
     this.rival?.encodeShadow(enc, [this.view.slot * VIEW_BYTES], this.options.shadowLod); if (i.sun <= 0 || !this.car.sets.size) return; const p = enc.beginRenderPass({ label: 'car shadow', colorAttachments: [], depthStencilAttachment: { view: this.shadow.createView(), depthLoadOp: 'clear', depthClearValue: 0, depthStoreOp: 'store' }, timestampWrites: this.R.timer.pass('car shadow') });
-    this.car.draw(p, this.R.group, [this.view.slot * VIEW_BYTES], this.groupShadow, { sets: ['cabin', 'driver', 'wheel', 'exterior'], lod: this.options.shadowLod, hero: false, kinds: ['opaque', 'lamp', 'mirror'], without: this.pose.rim }, [], { depthOnly: true }); this.car.hurt?.world(p, this.R.group, [this.view.slot * VIEW_BYTES], this.groupShadow, 1, [], { depthOnly: true }); p.end();
+    this.car.draw(p, this.R.group, [this.view.slot * VIEW_BYTES], this.groupShadow, { sets: ['cabin', 'driver', 'wheel', 'exterior'], lod: this.options.shadowLod, hero: false, kinds: ['opaque', 'lamp', 'mirror'], without: this.pose.rim }, [], { depthOnly: true }); if (this.car.belly) this.car.draw(p, this.R.group, [this.view.slot * VIEW_BYTES], this.groupShadow, BELLY, [], { depthOnly: true }); this.car.hurt?.world(p, this.R.group, [this.view.slot * VIEW_BYTES], this.groupShadow, 1, [], { depthOnly: true }); p.end();
   }
   /** Which parts of the picture are window: for choosing the plants. */
   encodeMask(enc: GPUCommandEncoder, i: FrameInput) {
@@ -101,12 +105,13 @@ export class CarLayer {
 
   /** In the world: the hull when we sit inside, the whole car when we look at it. */
   part(): WorldPart {
-    const draw = (pass: GPURenderPassEncoder, v: WorldView, sets: CarView['sets'], kinds: DrawKind[], lod: number) => this.car.draw(pass, this.R.group, [v.slot * VIEW_BYTES], this.groupBack, { sets, lod, hero: false, kinds, without: this.pose.rim }, [HDR], { frontFace: v.frontFace });
+    const draw = (pass: GPURenderPassEncoder, v: WorldView, sets: CarView['sets'], kinds: DrawKind[], lod: number, outside = lod) => this.car.draw(pass, this.R.group, [v.slot * VIEW_BYTES], this.groupBack, { sets, lod, outside, low: this.pose.low(v.target === 'mirror'), hero: false, kinds, without: this.pose.rim }, [HDR], { frontFace: v.frontFace });
     const seen = (v: WorldView) => !this.R.input!.cockpit && (v.target === 'main' || v.target === 'mirror') && this.car.sets.size > 0, INNER: CarView['sets'] = ['cabin', 'driver', 'wheel'];
     return { name: 'car', draw: (pass, v) => {
       const i = this.R.input!; if (this.rival) { this.rival.draw(pass, v); pass.setBindGroup(0, this.R.group, [v.slot * VIEW_BYTES]); } if (v.target === 'main' || v.target === 'mirror') this.car.hurt?.world(pass, this.R.group, [v.slot * VIEW_BYTES], this.groupBack, v.target === 'mirror' ? 1 : 0, [HDR], { frontFace: v.frontFace });
       if (i.cockpit && v.target === 'main') { if (!this.hullVb || !this.options.hull || !this.hullFits) return; pass.setPipeline(this.hullPipe); pass.setVertexBuffer(0, this.hullVb); pass.setIndexBuffer(this.hullIb, 'uint32'); pass.drawIndexed(this.hullCount); return; }
       if (!seen(v)) return; const far = Math.hypot(i.camera[12] - i.car[12], i.camera[13] - i.car[13]) > 14 || v.target === 'mirror'; draw(pass, v, ['exterior'], SOLID, far ? 1 : 0); draw(pass, v, INNER, SOLID, 1);      // through the windows the simple cabin is enough
+      const low = this.car.belly ? this.pose.belly(this.R.rh / (2 * i.tanY * Math.max(Math.hypot(...this.eye), 1)), !this.options.shadowLod && v.target === 'main') : null; if (low !== null) draw(pass, v, ['floor'], ['floor'], low, far ? 1 : 0);
     }, late: (pass, v) => {
       if (v.target !== 'main') return; const rival = this.rival, other = () => rival?.late(pass, v, this.wet, this.behindView, this.cubeView); if (!seen(v)) { other(); return; } const first = !!rival && rival.away() > Math.hypot(...this.eye); if (first) other(); const i = this.R.input!, lod = Math.hypot(i.camera[12] - i.car[12], i.camera[13] - i.car[13]) > 14 ? 1 : 0, shell = () => this.wet?.shell(pass, [v.slot * VIEW_BYTES], this.groupBack, this.behindView, this.cubeView), last = !!this.car.hurt?.on && !!this.wet?.inFront(this.eye); if (!last) shell();      // burst panes hide what is behind them
       draw(pass, v, INNER, ['glass'], 1); draw(pass, v, ['exterior'], ['glass', 'print'], lod); if (last) shell(); if (!first) other();       // print: tells the motion blur that the lettering belongs to the car

@@ -1,14 +1,15 @@
-/** Recorded sounds: crash.pack (made by pipeline/audio/clips.py) and the player for them. */
+/** Recorded sounds: crash.pack and bang.pack (made by pipeline/audio/clips.py) and the player for them. */
 import { parsePack } from '../core/pack.ts';
 import { clamp, FRAME, Rand } from './dsp.ts';
 
 /** All sounds one behind the other; name → [first sample, number of samples] of every version. */
 export interface Clips { data: Int16Array; at: Record<string, [number, number][]> }
 
-/** bytes = content of crash.pack, decode = Opus file → samples at 48 kHz. A decoder may put silence in front: the click at the start tells how much. */
+/** bytes = content of such a pack, decode = Opus file → samples at 48 kHz. A decoder may put silence in front: the click at the start tells how much. */
 export async function unpackClips(bytes: Uint8Array, decode: (ogg: Uint8Array) => Promise<Float32Array> | Float32Array): Promise<Clips> {
-  const p = parsePack<{ mark: number; at: Clips['at'] }>(bytes, 'crash.pack'), x = await decode(await p.get('ogg') as Uint8Array), { mark, at } = p.meta; let top = 0, off = 0; for (let i = 0; i < 3 * mark; i++) if (Math.abs(x[i]) > top) { top = Math.abs(x[i]); off = i - mark; }
-  const data = new Int16Array(x.length - off); for (let i = Math.max(0, -off); i < data.length; i++) data[i] = clamp(x[i + off], -1, 1) * 32767; return { data, at };
+  const p = parsePack<{ mark: number; at: Clips['at'] }>(bytes, 'recordings'), x = await decode(await p.get('ogg') as Uint8Array), { mark, at } = p.meta; let top = 0, off = 0; for (let i = 0; i < 3 * mark; i++) if (Math.abs(x[i]) > top) { top = Math.abs(x[i]); off = i - mark; }
+  let end = 0; for (const k in at) for (const [from, n] of at[k]) end = Math.max(end, from + n + 4);                                    // if a decoder leaves out the end, there is silence, not nothing
+  const data = new Int16Array(Math.max(x.length - off, end)); for (let i = Math.max(0, -off); i < data.length; i++) data[i] = clamp(x[i + off], -1, 1) * 32767; return { data, at };
 }
 
 const VOICES = 48, LOUD = 1 / 32767;

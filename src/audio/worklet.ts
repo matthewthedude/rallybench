@@ -11,7 +11,7 @@ declare const currentTime: number;
 
 /** What the page sends. */
 export type ToWorklet =
-  | { data: SoundData; /** an online race: the opponent is heard, too */ two?: boolean } | { /** the recordings of crashes: they come later */ clips: Clips }
+  | { data: SoundData; /** an online race: the opponent is heard, too */ two?: boolean } | { /** the recordings of crashes: they come later */ clips: Clips } | { /** those of backfires */ bangs: Clips }
   /** state of the car for one picture */ | { row: Float32Array; events: Float32Array | null; time: number }
   /** states of a whole drive, played by the clock of the audio thread (tests) */ | { script: { row: Float32Array; events: Float32Array | null; time: number }[] }
   /** state of the opponent; how much of the own car is between him and the ears, 0 … 1 */ | { his: Float32Array; events: Float32Array | null; time: number; closed: number; /** how loud he is against the own car */ gain: number } | { /** he is far away, or gone */ hush: boolean }
@@ -27,6 +27,7 @@ class RallySynth extends AudioWorkletProcessor {
     else if ('hush' in m) { this.hush = m.hush; this.pair?.his.pause(this.paused || this.hush); }
     else if ('data' in m) { try { const s = new Synth(m.data), q = m.two ? new Pair(m.data) : null; s.pause(this.paused); q?.his.pause(this.paused); this.synth = s; this.pair = q; this.port.postMessage({ ready: true }); } catch (e) { this.port.postMessage({ error: String(e) }); } }
     else if ('clips' in m) { this.synth?.crash.give(m.clips); this.pair?.his.crash.give(m.clips); }
+    else if ('bangs' in m) { this.synth?.bangs.give(m.bangs); this.pair?.his.bangs.give(m.bangs); }
     else if ('beep' in m) this.synth?.beep(m.beep);
     else if ('pause' in m) { this.paused = m.pause; this.synth?.pause(m.pause); this.pair?.his.pause(m.pause || this.hush); }
     else if ('script' in m) { this.script = m.script; this.next = 0; }

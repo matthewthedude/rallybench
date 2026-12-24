@@ -4,8 +4,8 @@ struct FsOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 @group(1) @binding(0) var depth: texture_depth_2d;
 struct OutsideU {
   heave: vec4f,                         // how far the wheels stand above their place at rest: front left, front right, rear left, rear right
-  air: vec4f,                           // light per steradian x mist: front lamps of one side, one tail lamp, exhaust flame
-  thin: vec4f,                          // how fast the mist behind the car gets thinner, 1 / m
+  front: vec4f,                         // light per steradian x mist: front lamps on the left and on the right; how far left and right from the middle they sit
+  back: vec4f,                          // the same for the left and the right tail lamp and for the exhaust flame; how fast the mist behind the car gets thinner, 1 / m
   flame: vec4f                          // place of the exhaust flame in car space, its strength
 }
 @group(1) @binding(1) var<uniform> O: OutsideU;
@@ -42,11 +42,12 @@ fn halo(at: vec3f, axis: vec3f, ray: vec3f, len: f32, size: f32, thin: f32) -> f
 /** What the mist adds to the picture. It is drawn before the fog of the world, which would dim it once more: therefore divided by what the fog lets through. */
 @fragment fn outside_air(i: FsOut) -> @location(0) vec4f {
   let z = textureLoad(depth, vec2i(i.pos.xy), 0); let ray = ray_dir(i.uv - V.jitter.xy); var len = 70.0; var through = 1.0; if (z > 0) { let rel = rel_from_depth(i.uv, z); len = length(rel); through = 1 - fog_between(V.cam, V.cam + rel).amount; }
-  let car = F.carPos - V.cam; var c = vec3f(0); let k = O.air;
-  for (var s = -1.0; s < 2; s += 2) {
-    if (k.x > 0) { let a = normalize(F.carY + F.carX * (.022 * s) - F.carZ * .02); let at = car + F.carX * (.36 * s) + F.carY * 2.03 + F.carZ * .63; c += vec3f(1, .895, .745) * ((mist(at, a, ray, min(len, 70), .075, .003) + halo(at, a, ray, min(len, 70), .10, .003) * .0019) * k.x); }
-    if (k.y > 0) { c += vec3f(1, .035, .012) * (halo(car + F.carX * (.62 * s) - F.carY * 1.97 + F.carZ * .67, normalize(-F.carY - F.carZ * .05), ray, min(len, 30), .20, O.thin.x) * .35 * k.y); }
+  let car = F.carPos - V.cam; var c = vec3f(0);
+  for (var i = 0; i < 2; i++) {
+    let s = f32(i) * 2 - 1; let front = O.front[i]; let tail = O.back[i];
+    if (front > 0) { let a = normalize(F.carY + F.carX * (.022 * s) - F.carZ * .02); let at = car + F.carX * O.front[i + 2] + F.carY * 2.03 + F.carZ * .63; c += vec3f(1, .895, .745) * ((mist(at, a, ray, min(len, 70), .075, .003) + halo(at, a, ray, min(len, 70), .10, .003) * .0019) * front); }
+    if (tail > 0) { c += vec3f(1, .035, .012) * (halo(car + F.carX * (.62 * s) - F.carY * 1.97 + F.carZ * .67, normalize(-F.carY - F.carZ * .05), ray, min(len, 30), .20, O.back.w) * .35 * tail); }
   }
-  if (k.z > 0) { c += vec3f(1, .40, .10) * (halo(car + F.carX * O.flame.x + F.carY * O.flame.y + F.carZ * O.flame.z, -F.carY, ray, min(len, 30), .12, O.thin.x) * .5 * k.z); }
+  if (O.back.z > 0) { c += vec3f(1, .40, .10) * (halo(car + F.carX * O.flame.x + F.carY * O.flame.y + F.carZ * O.flame.z, -F.carY, ray, min(len, 30), .12, O.back.w) * .5 * O.back.z); }
   return vec4f(c / max(through, .02), 0);
 }

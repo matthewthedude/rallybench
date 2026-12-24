@@ -1,6 +1,6 @@
 /** The sound of the game. Everything is synthesised live in the audio thread (synth.ts); this class loads the data, starts the audio thread and tells it once per picture what the car does.
  *
- *   const audio = new GameAudio(); await audio.load('assets/');            before the first click: the audio thread prepares itself; the recordings of crashes follow by themselves
+ *   const audio = new GameAudio(); await audio.load('assets/');            before the first click: the audio thread prepares itself; the recordings of crashes and backfires follow by themselves
  *   button: audio.start();                                                 browsers allow sound only after a click or a key
  *   once: audio.setSolids(track.solids);                                   what the car can run into: wood, stone, metal
  *   every picture: audio.update(car, events, weather, view, dt, damage);   no call for a third of a second = silence
@@ -26,7 +26,7 @@ export type BeepKind = keyof typeof BEEPS;
 export async function loadSound(url: string, onProgress?: (part: number) => void, bytes?: Uint8Array): Promise<SoundData> {
   const p = bytes ? parsePack<SoundMeta>(bytes, url) : await loadPack<SoundMeta>(url, onProgress ? (n, all) => onProgress(all ? n / all : 0) : undefined), arrays: SoundArrays = {}; await Promise.all(Object.keys(p.entries).map(async k => { arrays[k] = { shape: p.shape(k), data: await p.get(k) as Float32Array }; })); return { meta: p.meta, arrays };
 }
-/** Reads crash.pack. The browser decodes Opus without a click, too. */
+/** Reads crash.pack or bang.pack. The browser decodes Opus without a click, too. */
 export const loadClips = (bytes: Uint8Array): Promise<Clips> => unpackClips(bytes, async ogg => (await new OfflineAudioContext(1, 1, SR).decodeAudioData(ogg.slice().buffer as ArrayBuffer)).getChannelData(0));
 /** Adds the synthesiser to an audio context (also to an OfflineAudioContext). Resolves when it is ready to play. */
 export async function addSynth(ctx: BaseAudioContext, data: SoundData, two = false): Promise<{ node: AudioWorkletNode; ready: Promise<void> }> {
@@ -39,18 +39,19 @@ const DRY: Weather = { rain: 0, sun: 0, sunAzimuth: 0, sunElevation: 0, fog: 1, 
 export class GameAudio {
   /** null until load(); state of the browser's audio */ context: AudioContext | null = null;
   /** the synthesiser in it (to connect a meter) */ get output(): AudioNode | null { return this.node; }
-  private data: SoundData | null = null; private clips: Promise<Clips | null> | null = null; private node: AudioWorkletNode | null = null; private making: Promise<void> | null = null; private controls = new Controls(); private time = 0; private paused = false; private sleep = 0; private wanted = false; private held = false; private his: Controls | null = null; private hush = true;
+  private data: SoundData | null = null; private later: Promise<ToWorklet | null>[] = []; private node: AudioWorkletNode | null = null; private making: Promise<void> | null = null; private controls = new Controls(); private time = 0; private paused = false; private sleep = 0; private wanted = false; private held = false; private his: Controls | null = null; private hush = true;
 
-  /** base = folder of the assets ("assets/"). `bytes`, `crash` = content of audio/audio.pack and audio/crash.pack when somebody else loads them. two = an online race. */
-  async load(base: string, onProgress?: (part: number) => void, bytes?: Uint8Array, crash?: Promise<Uint8Array>, two = false): Promise<void> {
-    this.clips = (crash ?? fetch(base + 'audio/crash.pack').then(async r => new Uint8Array(await r.arrayBuffer()))).then(loadClips).catch(e => { console.warn('crashes stay silent:', String(e)); return null; });
+  /** base = folder of the assets ("assets/"). `bytes`, `crash`, `bang` = content of audio/audio.pack, audio/crash.pack and audio/bang.pack when somebody else loads them. two = an online race. */
+  async load(base: string, onProgress?: (part: number) => void, bytes?: Uint8Array, crash?: Promise<Uint8Array>, bang?: Promise<Uint8Array>, two = false): Promise<void> {
+    const later = (name: string, own: Promise<Uint8Array> | undefined, m: (c: Clips) => ToWorklet) => (own ?? fetch(`${base}audio/${name}.pack`).then(async r => new Uint8Array(await r.arrayBuffer()))).then(loadClips).then(m).catch(e => { console.warn(`no recordings from ${name}.pack:`, String(e)); return null; });
+    this.later = [later('crash', crash, clips => ({ clips })), later('bang', bang, bangs => ({ bangs }))];
     const d = this.data = await loadSound(base + 'audio/audio.pack', onProgress, bytes), C = this.controls; C.open = d.arrays.open.data as Float32Array; C.openStep = d.meta.openStep; C.patch = d.arrays.patch.data as Uint8Array;
     if (two) { const H = this.his = new Controls(); H.other = true; H.open = C.open; H.openStep = C.openStep; H.patch = C.patch; }
     // an audio context may exist before the first click, it only has to wait; the synthesiser is built meanwhile (half a second in the audio thread)
     try { await this.make(); } catch { this.context = null; this.making = null; /* start() tries again */ }
   }
   private make() {
-    return this.making ??= (async () => { const c = this.context = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' }), { node, ready } = await addSynth(c, this.data!, !!this.his); this.node = node; ready.catch(e => console.warn('sound:', e.message)); node.connect(c.destination); if (this.paused) this.send({ pause: true }); this.clips?.then(clips => { if (clips) { this.send({ clips }); this.clips = null; } }); })();
+    return this.making ??= (async () => { const c = this.context = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' }), { node, ready } = await addSynth(c, this.data!, !!this.his); this.node = node; ready.catch(e => console.warn('sound:', e.message)); node.connect(c.destination); if (this.paused) this.send({ pause: true }); for (const p of this.later) p.then(m => { if (m) this.send(m); }); this.later = []; })();
   }
   private send(m: ToWorklet) { this.node?.port.postMessage(m); }
 

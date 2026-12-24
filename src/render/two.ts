@@ -16,7 +16,7 @@ function twice(code: string, names: string[], words: [RegExp, string][], both: s
 
 /** outside_light.wgsl for two cars. */
 export function besideTwo(code: string): string {
-  code = code.replace(textOf(code, 'beside_other'), ''); return twice(code, ['beside', 'beside_sky', 'beside_beam', 'beside_tail', 'beside_reach', 'beside_lamps_ground', 'beside_lamps'], [[/\bF\.car(Pos|X|Y|Z)\b/g, 'F.other$1'], [/\bF\.lamps\b/g, 'F.otherLamps']], ['beside_sky', 'beside_lamps_ground', 'beside_lamps']) + /* wgsl */`
+  code = code.replace(textOf(code, 'beside_other'), ''); return twice(code, ['beside', 'beside_sky', 'beside_beam', 'beside_tail', 'beside_burns', 'beside_reach', 'beside_flame', 'beside_lamps_ground', 'beside_lamps'], [[/\bF\.car(Pos|X|Y|Z)\b/g, 'F.other$1'], [/\bF\.lamps\b/g, 'F.otherLamps'], [/\bF\.burns\b/g, 'F.otherBurns'], [/\bF\.flame\b/g, 'F.otherFlame']], ['beside_sky', 'beside_lamps_ground', 'beside_lamps']) + /* wgsl */`
 fn beside_sky(rel: vec3f) -> f32 { let a = beside_sky_1(rel); if (F.other <= 0) { return a; } return a * mix(1, beside_sky_2(rel), F.other); }
 fn beside_lamps_ground(rel: vec3f, v: vec3f, n: vec3f, albedo: vec3f, m: vec3f, coat: f32, rough: f32, w: vec3f, sheet: f32, still: f32) -> vec3f { return beside_lamps_ground_1(rel, v, n, albedo, m, coat, rough, w, sheet, still) + beside_lamps_ground_2(rel, v, n, albedo, m, coat, rough, w, sheet, still); }
 fn beside_lamps(rel: vec3f, n: vec3f, soft: f32) -> vec3f { return beside_lamps_1(rel, n, soft) + beside_lamps_2(rel, n, soft); }

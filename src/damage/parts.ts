@@ -44,7 +44,8 @@ export const centreOf = (id: number): [number, number, number] => { const i = in
 export const SITS_ON: Partial<Record<number, number>> = { [ID.aux0]: ID.pod, [ID.aux1]: ID.pod, [ID.aux2]: ID.pod, [ID.aux3]: ID.pod, [ID.fog]: ID.bumperR };
 /** How long a loose part holds. Air tears at bonnet, spoiler and scoop above the speed `wind`; what hangs down to the road holds for so many metres. */
 export const HOLDS: Partial<Record<number, { wind?: number; metres?: number }>> = { [ID.bonnet]: { wind: 18 }, [ID.spoiler]: { wind: 21 }, [ID.scoop]: { wind: 17 }, [ID.bumperF]: { metres: 260 }, [ID.bumperR]: { metres: 330 }, [ID.pod]: { metres: 420 }, [ID.skirtL]: { metres: 240 }, [ID.skirtR]: { metres: 240 }, [ID.mirrorL]: { metres: 300 }, [ID.mirrorR]: { metres: 300 } };
-/** Share of the lamps that still burn: head lamps, lamp pod, tail lamps. */
-export function burning(now: DamageNow | null | undefined, out: [number, number, number] = [1, 1, 1]): [number, number, number] {
-  out[0] = out[1] = out[2] = 1; if (!now) return out; const F = now.state.fate, dark = (k: number) => F[k].gone <= now.t ? 1 : 0; out[0] = 1 - (dark(ID.headL) + dark(ID.headR)) / 2; out[1] = dark(ID.pod) ? 0 : 1 - (dark(ID.aux0) + dark(ID.aux1) + dark(ID.aux2) + dark(ID.aux3)) / 4; out[2] = 1 - (dark(ID.tailL) + dark(ID.tailR)) / 2; return out;
+const BURN = [ID.headL, ID.aux0, ID.aux1, ID.aux2, ID.aux3, ID.headR, ID.tailL, ID.tailR];
+/** The lamps that still burn, one bit each: 0 - 5 the front ones from left to right (1 - 4 those of the pod), 6 and 7 the tail lamps. `F.burns` of the shaders: a broken lamp must not light up its side of the road. */
+export function burning(now: DamageNow | null | undefined): number {
+  let bits = 255; if (now) { const F = now.state.fate; BURN.forEach((id, k) => { if (F[id].gone <= now.t || F[SITS_ON[id] ?? id].gone <= now.t) bits &= ~(1 << k); }); } return bits;
 }

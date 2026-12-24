@@ -3,6 +3,7 @@ import { burning } from '../damage/parts';
 import { shader } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import { HDR, VIEW_BYTES, entry, layoutOf } from './layouts';
+import { MOUTH, type Flames } from './flames';
 import type { FrameInput, WorldPart } from './parts';
 import type { Renderer } from './renderer';
 import { SHARED } from './shared';
@@ -15,20 +16,19 @@ import { GROUND_CODE } from './ground';
 
 /** So far a wheel can rise into its arch before it would come through the metal, m. The physics goes a little further in a ditch, the picture does not. */
 export const ARCH = .1;
-/** Mouth of the exhaust in car space. */
-const TIP = [.4125, -1.99, .33];
 
 /** Numbers for one car. In a race the car of the opponent has them too. */
 class Around {
-  readonly uniform: GPUBuffer; readonly data = new Float32Array(16); private pops: { t: number; size: number }[] = []; readonly wheels = new Float32Array(32); readonly wheelBuf: GPUBuffer; group!: GPUBindGroup; bound: GPUTexture | null = null; wheelGroup!: GPUBindGroup; wheelBound: GPUTexture | null = null; flame = 0;
+  readonly uniform: GPUBuffer; readonly data = new Float32Array(16); readonly wheels = new Float32Array(32); readonly wheelBuf: GPUBuffer; group!: GPUBindGroup; bound: GPUTexture | null = null; wheelGroup!: GPUBindGroup; wheelBound: GPUTexture | null = null;
   constructor(private d: GPUDevice) { const usage = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST; this.uniform = d.createBuffer({ size: this.data.byteLength, usage, label: 'outside' }); this.wheelBuf = d.createBuffer({ size: this.wheels.byteLength, usage, label: 'wheels' }); }
-  /** show: how clearly the car can be seen */
-  prepare(i: FrameInput, show: number) {
-    const u = this.data, s = i.state, L = i.lamps, lit = burning(i.damage), brake = (s?.brake ?? 0) > .04 ? 1 : 0; for (let k = 0; k < 4; k++) u[k] = s ? Math.min(s.wheels[k].heave, ARCH) : 0;
-    // unburnt fuel goes off behind the exhaust: a flash of a tenth of a second
-    if (i.cut) this.pops.length = 0; for (const e of i.events ?? []) if (e.type === 'backfire') this.pops.push({ t: i.time, size: .2 + .34 * e.strength }); this.pops = this.pops.filter(p => i.time - p.t < .13 && i.time >= p.t); this.flame = 0; for (const p of this.pops) { const a = (i.time - p.t) / .13; this.flame = Math.max(this.flame, p.size * (1 - a * a)); }
+  /** show: how clearly the car can be seen, fire: what burns at its exhaust */
+  prepare(i: FrameInput, show: number, fire: Flames) {
+    const u = this.data, s = i.state, L = i.lamps, bits = burning(i.damage), on = (k: number) => bits >> k & 1, brake = (s?.brake ?? 0) > .04 ? 1 : 0; for (let k = 0; k < 4; k++) u[k] = s ? Math.min(s.wheels[k].heave, ARCH) : 0;
     // the car drags a cloud of fine mist behind it, thicker the faster it goes
-    const v = Math.abs(i.speed), wake = .0022 + .055 * Math.min(1, Math.max(0, (v - 5) / 22)); u[4] = show * 414 * .5 * ((L?.head ?? 0) * lit[0] + 2 * (L?.aux ?? 0) * lit[1]) * .0022 * .42 * i.fog; u[5] = show * 2.5 * (.0724 * (L?.tail ?? 0) + .393 * brake) * lit[2] * wake; u[6] = show * 1.6 * this.flame * wake; u[8] = 1.5; u[12] = TIP[0]; u[13] = TIP[1]; u[14] = TIP[2]; u[15] = this.flame * show;
+    const v = Math.abs(i.speed), wake = .0022 + .055 * Math.min(1, Math.max(0, (v - 5) / 22)); u[10] = show * .45 * fire.light * wake; u[11] = 1.5;
+    // every side for itself: a broken lamp has no halo either, and what is left on its side sits where it sits
+    for (let k = 0; k < 2; k++) { const e = k ? 1 : -1, head = (L?.head ?? 0) * on(k ? 5 : 0), aux = L?.aux ?? 0, near = aux * on(k ? 3 : 2), far = aux * on(k ? 4 : 1), sum = head + near + far; u[4 + k] = show * 414 * .5 * sum * .0022 * .42 * i.fog; u[6 + k] = e * (sum ? .36 + (head * .5575 + near * .0975 + far * .292) / sum - .3157 : .36); u[8 + k] = show * 2.5 * (.0724 * (L?.tail ?? 0) + .393 * brake) * on(6 + k) * wake; }
+    u[12] = MOUTH[0]; u[13] = MOUTH[1] - fire.place; u[14] = MOUTH[2]; u[15] = fire.light * show;
     this.d.queue.writeBuffer(this.uniform, 0, u);
   }
   /** Where the wheels are and how far they turn while the shutter is open; false = they stand still. */
@@ -42,8 +42,6 @@ export class Outside implements WorldPart {
   readonly name = 'outside'; private layout: GPUBindGroupLayout; private shade!: GPURenderPipeline; private air!: GPURenderPipeline; private box = [0, 0, 0, 0]; private own: Around; private his: Around | null; private wheelLayout: GPUBindGroupLayout; private wheelPipe!: GPURenderPipeline;
   /** shade: the pass that darkens the finished picture, only as long as the ground does not ask beside_sky() itself; tracks: only when the ground reads them */
   readonly options = { shade: !GROUND_CODE.includes('beside_sky('), glow: true, wheels: true, tracks: GROUND_CODE.includes('tyre_tracks(') };
-  /** length of the exhaust flame at this moment, metres */
-  get flame() { return this.own.flame; }
 
   constructor(private R: Renderer) { this.layout = layoutOf(R.gpu, 'outside', [entry.tex(0, 'depth', '2d', 2), entry.uni(1, false, 2)]); this.wheelLayout = layoutOf(R.gpu, 'wheels', [entry.tex(0, 'depth', '2d', 2), entry.tex(1, 'float', '2d', 2), entry.uni(2, false, 2)]); this.own = new Around(R.gpu.device); this.his = WIDE ? new Around(R.gpu.device) : null; }
 
@@ -57,7 +55,7 @@ export class Outside implements WorldPart {
   }
   draw() { /* everything happens in passes of its own */ }
 
-  prepare(i: FrameInput) { this.own.prepare(i, 1); const his = this.R.his; if (his) this.his?.prepare(his, i.rival!.show); }
+  prepare(i: FrameInput) { this.own.prepare(i, 1, this.R.flames); const his = this.R.his; if (his) this.his?.prepare(his, i.rival!.show, this.R.flames2); }
 
   /** Part of the picture that a box in car space covers, in pixels; false = nothing of it can be seen. */
   private covers(i: FrameInput, lo: number[], hi: number[], W = this.R.rw, H = this.R.rh): boolean {

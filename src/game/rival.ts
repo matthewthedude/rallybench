@@ -31,8 +31,8 @@ export class Past {
 
 /** What the car does by itself and can be guessed. Blows and everything that breaks are told by the other computer (Race). */
 const GUESSED = new Set<CarEventType>(['shiftUp', 'shiftDown', 'splash', 'bang', 'land', 'liftOff', 'backfire']);
-/** Steps after which the same thing may happen again; older than so many steps it is not told any more. */
-const AGAIN = 96, OLD = 120;
+/** Steps after which the same thing may happen again, bangs in the exhaust sooner; older than so many steps it is not told any more. */
+const AGAIN = 96, SOON = 16, OLD = 120;
 /** The picture makes up a wrong guess with this time constant, s; from so many metres on it jumps. */
 const EASE = .09, FAR = 3.5, Q = noTurn(), SEEN = noTurn();
 
@@ -80,7 +80,7 @@ export class Rival {
   follow(tick: number, own: Body | null, last: boolean) { if (last) this.body.write(this.a); this.step(tick, own, tick); if (last) this.body.write(this.b); }
   private step(j: number, own: Body | null, now: number) {
     const wait = j < this.start, i = this.inp; let c: Controls; if (this.flags & FLAG.computer) c = this.driver.out; else { i.clutch = wait ? 1 : 0; c = this.driver.step(i, this.mode); if (wait) c.brake = 1; } this.body.body.other = own; this.body.t = j * DT; this.body.step(c); const L = this.body.body.brokenList; if (L.length) { for (const index of L) this.fell.push({ index, tick: j }); L.length = 0; } const E = this.body.events; if (!E.length) return;
-    for (const e of E) { if (!GUESSED.has(e.type)) continue; const k = e.type + e.wheel, was = this.told.get(k) ?? -1e9; if (j - was < AGAIN) continue; this.told.set(k, j); if (now - j < OLD) this.events.push(e); } E.length = 0;
+    for (const e of E) { if (!GUESSED.has(e.type)) continue; const k = e.type + e.wheel, was = this.told.get(k) ?? -1e9; if (j - was < (e.type === 'backfire' ? SOON : AGAIN)) continue; this.told.set(k, j); if (now - j < OLD) this.events.push(e); } E.length = 0;
   }
 
   private straight() { this.off.fill(0); this.tilt.set([0, 0, 0, 1]); }

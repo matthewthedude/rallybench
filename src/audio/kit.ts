@@ -7,7 +7,7 @@ export interface SoundMeta {
   wood: { scale: number }[]; openStep: number; shake: { f: number[]; tau: number[]; a: number[] }; sampleRate: number;
 }
 export type SoundArrays = Record<string, { shape: number[]; data: Float32Array | Int16Array | Uint8Array }>;
-export interface SoundData { meta: SoundMeta; arrays: SoundArrays; /** the recordings of crashes, if they are there already */ clips?: Clips }
+export interface SoundData { meta: SoundMeta; arrays: SoundArrays; /** the recordings of crashes and of backfires, if they are there already */ clips?: Clips; bangs?: Clips }
 
 export class Kit {
   readonly meta: SoundMeta; /** factors of the film's mix */ readonly g: Record<string, number>; private arrays: SoundArrays; private loops = new Map<string, Float32Array>(); private rand = new Rand(11);
@@ -33,5 +33,10 @@ export class Kit {
   /** Value of a spectrum at one frequency. */
   curve(name: string, hz: number) { const { data, shape } = this.array('colours'), n = shape[1], [a, b] = this.meta.colourHz, q = clamp(Math.log(hz / a) / Math.log(b / a) * (n - 1), 0, n - 1.001), i = q | 0, o = this.meta.colours[name] * n + i; return data[o] + (data[o + 1] - data[o]) * (q - i); }
   /** Short sounds for the sampler. */
-  sounds() { const out: Record<string, { data: Int16Array; count: number; scale: number }> = {}; for (const k in this.meta.kernels) { const q = this.meta.kernels[k]; out[k] = { data: this.array('k_' + k).data as Int16Array, count: q.count, scale: q.scale }; } return out; }
+  sounds() { const out: Record<string, { data: Int16Array; count: number; scale: number }> = {}; for (const k in this.meta.kernels) { const q = this.meta.kernels[k]; out[k] = { data: this.array('k_' + k).data as Int16Array, count: q.count, scale: q.scale }; } out.boom = slower(out.bang, 2.7); return out; }
+}
+
+/** The same short sounds, k times as long and as deep. */
+function slower(q: { data: Int16Array; count: number; scale: number }, k: number) {
+  const n = q.data.length / q.count, m = Math.floor((n - 1) * k), data = new Int16Array(m * q.count); for (let c = 0; c < q.count; c++) for (let i = 0; i < m; i++) { const x = i / k, j = x | 0, a = q.data[c * n + j]; data[c * m + i] = a + (q.data[c * n + j + 1] - a) * (x - j); } return { data, count: q.count, scale: q.scale };
 }

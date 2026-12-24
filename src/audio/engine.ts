@@ -10,6 +10,10 @@ const ORDER = [0, 1, 3, 4, 2], TRIM = [1.00, .94, 1.06, .96, 1.04];
 /** Slowest revs of the film. Below them the model needs more than the film knew: the gas leaves a cylinder in nearly the same time at any speed, not over the same angle, and the valve gear does not fall silent. */
 const SLOW = 5300;
 const TEETH = [37, 34, 31, 29, 27, 25], TYRE_R = .325;
+/** Limiter: seconds without spark and seconds from cut to cut (physics/powertrain.ts at the top speed). The pictures come too seldom to hand that beat on, so the engine keeps it by itself as long as it has heard of the limiter within `hold` seconds. */
+const LIMIT = { cut: .028, beat: .046, hold: .11, from: 7800 };
+/** A backfire: height of its blows (least, and with the strength), how many of them, seconds between them, how much deeper blow than sharp crack; limit of a single one. */
+const BANG = { least: .14, more: 1.5, blows: 6, apart: .0052, deep: 1.35, most: 4 };
 
 /** What happens to the engine, one block at a time; values at the end of the block, straight lines in between. */
 export interface Drive {
@@ -55,15 +59,15 @@ export class Engine {
   rpm = 900; load = 0; boost = 0; turbo = .34; spark = 1; shots = 0;
 
   private r = new Rand(21); private col = new Float32Array(FRAME); private flow = new Float32Array(FRAME); private late = new Float32Array(FRAME); private hp18 = new Biquad(design.hp1(18)); private lpFlow = new Biquad(design.lp1(1800)); private steep = new Steepen(.00042); private runners: Matrix;
-  private th = new Float64Array(5); private A = new Float64Array(5); private D = new Float64Array(5); private J = new Float64Array(5); private W = new Float64Array(5); private cyc = 0; private count = 0; private time = 0; private cutAt = -9; private thr = 0; private thrSlow = 0; private thrTorque = 0; private noise = new Slow([2.5, 13, 34, 60, 18, 11, 1.6, 7, 30, 42, 14, 9, 12], 32);
+  private th = new Float64Array(5); private A = new Float64Array(5); private D = new Float64Array(5); private J = new Float64Array(5); private W = new Float64Array(5); private cyc = 0; private count = 0; private time = 0; private cutAt = -9; /** limiter: time left, start of the beat, has the last firing been cut */ private held = 0; private beatAt = 0; private dead = false; private thr = 0; private thrSlow = 0; private thrTorque = 0; private noise = new Slow([2.5, 13, 34, 60, 18, 11, 1.6, 7, 30, 42, 14, 9, 12], 32);
   private hpIn = new Biquad(design.hp1(30)); private bpIn = new Biquad(design.bp1(120, 4200)); private eqIn = [new Biquad(design.peq(255, 1.4, 4)), new Biquad(design.peq(610, 1.6, 6)), new Biquad(design.peq(1180, 1.8, 5))]; private pulse = new Float32Array(BLOCK); private tone = new Float32Array(BLOCK);
   private mode: Float64Array; private modeZ: Float64Array; private modes: number; private wheelTurn = 0; private outTurn = 0; private gearP = new Partials([16, 34, 60, 18, 40, 9, 18, 28, 40], .55, 26); private whP = [new Partials([55], .35, 25), new Partials([30], .3, 27), new Partials([120], .1, 28)]; private press = new Float32Array(BLOCK); private torque = 0;
   private lift = { on: false, t: 0, a: 0, f: 38, q: 0, open: 1 }; private wasThr = 0; private ringT = 9; private ringUp = true; private blipT = 9; private jolt = 0; private hush = new Float32Array(FRAME);
-  private K: { clatter: SoundSet; valve: SoundSet; bang: SoundSet }; private g: Record<string, number>; private sampler: Sampler; private busClatter: number; private busBang: number; private five = new Float32Array(BLOCK); private high = 0; private bigAt = -9; /** heard in the cabin: the flutter comes through the bulkhead */ cabin = true;
+  private K: { clatter: SoundSet; valve: SoundSet; bang: SoundSet; boom: SoundSet }; private g: Record<string, number>; private sampler: Sampler; private busClatter: number; private busBang: number; private five = new Float32Array(BLOCK); private high = 0; /** heard in the cabin: the flutter comes through the bulkhead */ cabin = true;
   private tapes: Record<'jet' | 'white' | 'gate' | 'gearRub' | 'gearRattle' | 'air' | 'flutter' | 'flutterIn', Tape>;
 
   constructor(kit: Kit, sampler: Sampler, busClatter: number, busBang: number) {
-    const runner = kit.ir('ir_runner'), shake = kit.meta.shake; this.g = kit.g; this.sampler = sampler; this.busClatter = busClatter; this.busBang = busBang; sampler.bus[busClatter] = this.clatter; sampler.bus[busBang] = this.bangs; this.runners = new Matrix(FRAME, 5, 1); for (let c = 0; c < 5; c++) this.runners.route(c, 0, runner[ORDER[c]]); this.K = { clatter: sampler.set('clatter'), valve: sampler.set('valve'), bang: sampler.set('bang') };
+    const runner = kit.ir('ir_runner'), shake = kit.meta.shake; this.g = kit.g; this.sampler = sampler; this.busClatter = busClatter; this.busBang = busBang; sampler.bus[busClatter] = this.clatter; sampler.bus[busBang] = this.bangs; this.runners = new Matrix(FRAME, 5, 1); for (let c = 0; c < 5; c++) this.runners.route(c, 0, runner[ORDER[c]]); this.K = { clatter: sampler.set('clatter'), valve: sampler.set('valve'), bang: sampler.set('bang'), boom: sampler.set('boom') };
     this.tapes = { jet: kit.tape('jet'), white: kit.white(), gate: kit.tape('gate'), gearRub: kit.tape('gearRub'), gearRattle: kit.tape('gearRattle'), air: kit.tape('air'), flutter: kit.tape('flutter'), flutterIn: kit.tape('flutter_in') };
     this.modes = shake.f.length; this.mode = new Float64Array(this.modes * 4); this.modeZ = new Float64Array(this.modes * 2); shake.f.forEach((f, i) => { const k = Math.exp(-1 / shake.tau[i] / SR), p = i * 1.7; this.mode.set([k * Math.cos(TAU * f / SR), k * Math.sin(TAU * f / SR), shake.a[i] * Math.cos(p), shake.a[i] * Math.sin(p)], i * 4); });
     for (let c = 0; c < 5; c++) this.th[c] = 720 - 144 * c - 1;
@@ -73,21 +77,26 @@ export class Engine {
   snap(rpm: number) { this.rpm = rpm; this.thr = this.thrSlow = this.thrTorque = this.load = 0; this.ringT = this.blipT = 9; this.lift.on = false; }
   /** The gear lever has moved: spark cut and dogs dragging the revs down, or a stab on the throttle. */
   shift(up: boolean) { this.ringT = up ? -.090 : -.185; this.ringUp = up; if (!up) this.blipT = 0; }
-  /** A flame from the tail pipe, asked for by the physics. The engine has fired many shots of its own at such moments: then this is one of them. */
-  backfire(strength: number) { if (this.time - this.bigAt > .035) this.shot(.55 + .9 * strength); }
-  /** Something explodes in the pipe. */
-  shot(strength: number, late = 0) { this.shots++; if (strength > .5) this.bigAt = this.time; this.sampler.play(this.K.bang, this.r.int(this.K.bang.count), this.busBang, clamp(strength, .08, 2.4), late); }
+  /** Unburnt mixture goes off in the exhaust, `late` samples into the frame. Only the physics says when and how hard (powertrain.ts): bang, flame and light on the road are one thing. It is no single crack: the gas burns from place to place down the pipe, deep blows and sharp cracks within some hundredths of a second, and the rest of it crackles behind.
+   *  One high peak would only be cut off by the limiter at the end, many of the same height are heard. */
+  backfire(strength: number, late = 0) {
+    const r = this.r, g = BANG.least + BANG.more * strength, n = 2 + Math.round(BANG.blows * strength); for (let k = 0, t = 0; k < n; k++) { const a = g * (1 - .62 * k / n) * r.range(.75, 1.15); this.boom(a * BANG.deep, late + t * SR); this.shot(a, late + (t + r.range(0, .002)) * SR); t += r.range(.6, 1.4) * BANG.apart; }
+    for (let k = strength * 7 * r.next() | 0; k > 0; k--) this.shot(g * r.range(.08, .22), late + r.range(.03, .12) * SR);
+  }
+  /** One crack in the pipe, a sharp one and a deep one. */
+  shot(strength: number, late = 0) { this.shots++; this.sampler.play(this.K.bang, this.r.int(this.K.bang.count), this.busBang, clamp(strength, .08, BANG.most), late); }
+  boom(strength: number, late = 0) { this.sampler.play(this.K.boom, this.r.int(this.K.boom.count), this.busBang, clamp(strength, 0, BANG.most), late); }
 
   /** One firing of the cylinder at position c, `at` samples into the block. */
-  private fire(c: number, at: number, load: number, rpm: number, spark: number, limiter: boolean) {
-    const r = this.r, k = ++this.count, soft = Math.pow(1 - load, 1.4), w = r.normal() + .35 * this.W[c]; this.W[c] = w; const cut = limiter && k % 3 !== 0, fuel = spark >= .5 && !cut ? 1 : 0, now = this.time + at / SR; if (!fuel) this.cutAt = now; const back = now - this.cutAt;
+  private fire(c: number, at: number, load: number, rpm: number, spark: number) {
+    const r = this.r, k = ++this.count, soft = Math.pow(1 - load, 1.4), w = r.normal() + .35 * this.W[c]; this.W[c] = w; const now = this.time + at / SR, dead = this.held > 0 && (now - this.beatAt) % LIMIT.beat < LIMIT.cut, fuel = spark >= .5 && !(dead && k % 3) ? 1 : 0; if (!fuel) this.cutAt = now; const back = now - this.cutAt;
     let a = clamp(1 + (.085 + .17 * soft) * w, .15, 2.2); if (r.next() < .035 * soft) a *= .25; a *= TRIM[ORDER[c]]; if (back > 0 && back < .035) a *= 1.35;
     // at idle the cylinders hold little: the film never went below 5000 rpm
     const fill = .42 + .58 * sst(900, 4200, rpm + 2600 * load);
     this.A[c] = a * fill * (.13 + .87 * fuel * (.42 + .58 * load)); this.D[c] = a * fill * (.35 + .65 * load); this.J[c] = Math.abs(r.normal()) * (2 + 7 * soft) + r.normal() * 1.2;
     const e = rpm > SLOW ? Math.pow(rpm / 7000, 1.4) : .677 * Math.pow(Math.max(rpm, 300) / SLOW, .8), s = this.sampler; s.play(this.K.clatter, c, this.busClatter, a * (.35 + .65 * load * fuel) * r.lognormal(0, .30) * e, at + .0009 * SR); s.play(this.K.valve, r.int(6), this.busClatter, .5 * r.lognormal(0, .4) * e, at + (.0011 + .0002 * r.normal()) * SR); s.play(this.K.valve, r.int(6), this.busClatter, .5 * r.lognormal(0, .4) * e, at + (.0023 + .0002 * r.normal()) * SR);
-    // unburnt charge going off in the pipe: on the overrun, after the spark cut, on the limiter
-    const after = back > .004 && back < .045, over = clip01((.20 - load) / .20) * (rpm > 4700 ? 1 : 0) * (.35 + 1.3 * sst(-.3, .8, this.noise.v[6])), p = after ? .42 : over * .13; if (r.next() < p) { const big = after || r.next() < .20; this.shot(big ? r.lognormal(Math.log(.95), .38) : r.lognormal(Math.log(.24), .50), at + r.range(.001, .004) * SR); }
+    // what goes off by the way, all of it quiet: crackle on the overrun and behind a spark cut, a small crack at the end of every cut of the limiter
+    const after = back > .004 && back < .045, over = clip01((.20 - load) / .20) * (rpm > 4700 ? 1 : 0) * (.35 + 1.3 * sst(-.3, .8, this.noise.v[6])), p = this.held > 0 ? 0 : after ? .22 : over * .11; if (r.next() < p) this.shot(r.lognormal(Math.log(.22), .45), at + r.range(.001, .004) * SR); if (this.dead && !dead && this.held > 0) this.shot(r.lognormal(Math.log(.26), .16), at + .002 * SR); this.dead = dead;
   }
 
   /** Generates one block; `at` = 0 or BLOCK, the half of the frame. */
@@ -97,13 +106,14 @@ export class Engine {
     let foot = d.throttle; this.blipT += dt; const b = this.blipT; if (b < .3) { foot = Math.max(foot, .95 * Math.exp(-(((b - .062) / .040) ** 2))); foot *= 1 - .9 * Math.exp(-(((b - .150) / .022) ** 2)); }
     const thr0 = this.thr, k24 = 1 - Math.exp(-TAU * 24 * dt), thr = this.thr += (foot - thr0) * k24; this.thrSlow += (thr - this.thrSlow) * (1 - Math.exp(-TAU * 1.2 * dt)); this.thrTorque += (40 * (thr - this.thrSlow) - this.thrTorque) * (1 - Math.exp(-TAU * 9 * dt)); this.jolt += (clamp(d.jolt, -12, 14) - this.jolt) * (1 - Math.exp(-TAU * 14 * dt));
     let rpm = d.rpm + clip01(d.rpm / 3000) * (16 * v[0] + 16 * v[1] + 9 * v[2]) - 2.5 * this.jolt + this.thrTorque; this.ringT += dt; const g = this.ringT; if (g > 0 && g < .6) rpm += this.ringUp ? -150 * Math.exp(-g / .075) * Math.sin(TAU * 9.5 * g) : 110 * Math.exp(-g / .085) * Math.sin(TAU * 8.5 * g); if (rpm < 0) rpm = 0;
+    if (rpm < LIMIT.from) this.held = 0; else if (d.limiter) { if (this.held <= 0) this.beatAt = this.time; this.held = LIMIT.hold; } else this.held -= dt;
     const boost = d.boost * .92, load0 = this.load, way = thr * (.55 + .45 * sst(4200, 6200, rpm)) * (1 - .55 * d.air), load1 = clip01(way) * (.55 + .45 * clip01(boost / .95)), spin = .34 + .70 * way * Math.min(rpm / 7600, 1.05); this.turbo += (spin - this.turbo) * dt / (spin > this.turbo ? .22 : .80); this.boost = boost; this.high = Math.max(boost, this.high * Math.exp(-dt / .20)); this.spark = d.spark;
     // ---- exhaust: gas pressed out of the five cylinders. Blow-down at first, then the piston pushes
     const flow = this.flow, dth0 = this.rpm * 6 / SR, dth1 = rpm * 6 / SR, dd = (dth1 - dth0) / N, dl = (load1 - load0) / N, BL = BLOW.v, bk = BLOW.k, PU = PUSH.v, pk = PUSH.k / 240, slim = rpm < SLOW ? bk * Math.pow(SLOW / Math.max(rpm, 600), .62) : bk; for (let i = at; i < at + N; i++) flow[i] = 0;
     for (let c = 0; c < 5; c++) {
       const y = this.runner[c]; let th = this.th[c], A = this.A[c], D = .20 * this.D[c], J = this.J[c], w = dth0, l = load0;
       for (let i = at; i < at + N; i++) {
-        w += dd; l += dl; th += w; if (th >= 720) { th -= 720; this.fire(c, i - at, l, rpm, d.spark, d.limiter); A = this.A[c]; D = .20 * this.D[c]; J = this.J[c]; }
+        w += dd; l += dl; th += w; if (th >= 720) { th -= 720; this.fire(c, i - at, l, rpm, d.spark); A = this.A[c]; D = .20 * this.D[c]; J = this.J[c]; }
         const t = th - J; let q = 0;
         if (t > 0) { const u = t / (25 - 7 * l) * slim; if (u < 1536) { const j = u | 0; q = A * (BL[j] + (BL[j + 1] - BL[j]) * (u - j)); } if (t > 25 && t < 265) { const x = (t - 25) * pk, j = x | 0; q += D * (PU[j] + (PU[j + 1] - PU[j]) * (x - j)); } }
         y[i] = q; flow[i] += q;

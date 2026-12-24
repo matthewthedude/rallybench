@@ -3,6 +3,7 @@ import { target } from '../core/gpu';
 import { DROP_JOBS, Emitter, JOB, MOMENTS, SLOT, SLOTS, STRIPS } from '../fx/emit';
 import { CLOUD, CLOUDS, Clouds } from '../fx/clouds';
 import { centrePoint, Track } from '../world/track';
+import { FLAME, FLAMES, SMOKES, type Flames } from './flames';
 import { HDR } from './layouts';
 import type { FrameInput } from './parts';
 import type { Renderer } from './renderer';
@@ -25,8 +26,8 @@ class Ring {
 }
 
 export class Spray {
-  readonly emit: Emitter; /** the picture as this car sees it */ i!: FrameInput; /** alive now, drops and parcels of mist: place of the first new one, of the first living one, number */ drops = [0, 0, 0]; puffs = [0, 0, 0]; /** parcels of dust after a blow */ dust = 0; /** length of the flame */ length = 0;
-  readonly f = new Float32Array(68); private u = new Uint32Array(this.f.buffer); private ringD = new Ring(DROPS, DROP_LIFE); private ringP = new Ring(PUFFS, PUFF_LIFE); private clouds: Clouds | null = null; private pops: { t: number; size: number }[] = []; private at = centrePoint(); private bound: unknown[] = [];
+  readonly emit: Emitter; /** the picture as this car sees it */ i!: FrameInput; /** alive now, drops and parcels of mist: place of the first new one, of the first living one, number */ drops = [0, 0, 0]; puffs = [0, 0, 0]; /** parcels of dust after a blow */ dust = 0;
+  readonly f = new Float32Array(68 + (FLAMES + SMOKES) * FLAME); private u = new Uint32Array(this.f.buffer); private ringD = new Ring(DROPS, DROP_LIFE); private ringP = new Ring(PUFFS, PUFF_LIFE); private clouds: Clouds | null = null; private at = centrePoint(); private bound: unknown[] = [];
   readonly args: GPUBuffer; readonly birth: GPUBindGroup; readonly compute: GPUBindGroup; /** the numbers of the picture alone, for the steam */ readonly air: GPUBindGroup; private uniform: GPUBuffer; private jobs: GPUBuffer; private streaks: GPUBuffer; private blobs: GPUBuffer; private slots: GPUBuffer; private strips: GPUBuffer; private cloudList: GPUBuffer;
   /** the mist, small: light, distance; bindings for making it and for everything that goes over the picture */
   light: GPUTexture | null = null; where: GPUTexture | null = null; small!: GPUBindGroup; over!: GPUBindGroup;
@@ -38,6 +39,8 @@ export class Spray {
     const b = (binding: number, buffer: GPUBuffer) => ({ binding, resource: { buffer } }); this.birth = d.createBindGroup({ label: name + ' birth', layout: kit.birth, entries: [b(0, this.uniform), b(1, this.jobs), b(2, drops), b(3, puffs)] }); this.air = d.createBindGroup({ label: name + ' air', layout: kit.air, entries: [b(0, this.uniform)] }); this.compute = d.createBindGroup({ label: name + ' move', layout: kit.move, entries: [b(0, this.uniform), b(1, this.cloudList), b(2, drops), b(3, puffs), b(4, this.streaks), b(5, this.blobs), b(6, this.args)] });
   }
 
+  /** what burns at the exhaust of its car */
+  get flames(): Flames { return this.his ? this.R.flames2 : this.R.flames; }
   /** "The car" of the shaders. */
   get frame(): GPUBindGroup { return this.his ? this.R.rival! : this.R.group; }
 
@@ -78,7 +81,6 @@ export class Spray {
     if (view.dt > 0 && !v.jumped && !view.cut) { f.set(v.f.subarray(32, 48), 0); f.set(v.f.subarray(68, 71), 16); } else { f.set(v.f.subarray(16, 32), 0); f[16] = f[17] = f[18] = 0; }
     f[19] = e.now; const T = Track.last, a = T ? T.sample(i.sd[0], this.at).heading : s.yaw, fx = Math.sin(a), fy = Math.cos(a); f[20] = fx; f[21] = fy; f[22] = back; f[23] = gain; f.set([W, H, 1 / W, 1 / H, R.t.depth.width, R.t.depth.height, i.near ?? .08, .04, s.vx, s.vy, s.vz, soft[0]], 24);
     u.set([e.drops, D[0], D[1], D[2], e.puffs, P[0], P[1], P[2], e.dropJobs, e.puffJobs, DROP_JOBS, this.clouds?.length ?? 0], 36); const w = this.light!.width, h = this.light!.height; f.set([w, h, 1 / w, 1 / h], 48); const far = view.cockpit ? 30 : Math.max(away(view.car) - 1, 2), near = Math.max(away(c), 1);
-    if (e.fresh || i.cut) this.pops.length = 0; for (const q of i.events ?? []) if (q.type === 'backfire') this.pops.push({ t: e.now, size: .26 + .50 * q.strength }); this.pops = this.pops.filter(q => e.now >= q.t && e.now - q.t < .14); let flame = this.length = 0; for (const q of this.pops) { const a = (e.now - q.t) / .14, b = (e.now - q.t) / .045; this.length = Math.max(this.length, q.size * (1 - a * a)); flame = Math.max(flame, q.size * .36 * (1 - b * b)); }
-    f.set([.0024 / i.tanX, 1 / far, i.cockpit ? 2.3 : Math.log2(near), flame > .02 ? flame : 0, this.length, Math.floor(e.now * 60) % 97 * 1.37, 1, e.room], 52); f.set(soft.slice(1), 60); f.set(steam, 64); R.gpu.queue.writeBuffer(this.uniform, 0, f);
+    f.set([.0024 / i.tanX, 1 / far, i.cockpit ? 2.3 : Math.log2(near), 0, this.flames.count, this.flames.smokes, 0, e.room], 52); f.set(soft.slice(1), 60); f.set(steam, 64); f.set(this.flames.f, 68); R.gpu.queue.writeBuffer(this.uniform, 0, f);
   }
 }

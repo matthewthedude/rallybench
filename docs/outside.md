@@ -23,11 +23,11 @@ The ground shader calls `beside_sky(rel)` and multiplies its soft light with it.
 
 ## Lamps
 
-- `F.lamps` = head lamps, lamp pod, brake lamps, tail lamps, 0 to 1.
+- `F.lamps` = head lamps, lamp pod, brake lamps, tail lamps, 0 to 1. `F.burns` = which of them are still whole, one bit each (`burning()` in `src/damage/parts.ts`): the six in front from left to right, then the left and the right tail lamp. A broken one gives no light on the road, in the mist and in the drops and shows a dark lens, the others go on burning.
 - `beside_lamps_ground()` and `beside_lamps()` light the ground and the plants. The four front beams have the lobes of the film. The long streaks on the wet road are a stretched highlight for each lamp. The picture in the puddles comes from the mirrored car, so both do not count the same light twice.
 - `beside_lens()` draws a burning lens: reflector behind ribbed glass. The hot place wanders with the eye, the ribs disappear when they get finer than a pixel. The baked emission is the same from every side and would be a white disc.
 - `outside_air` adds the light that the mist scatters towards the eye. Single scattering, along the ray only the angle seen from the lamp counts: the beams of the front lamps have a closed form, the halo of tail lamps, flame and lenses is taken at four places along the ray. The mist behind the car gets thicker with its speed. The pass runs before the fog, which would dim the glow a second time: the result is divided by what the fog lets through.
-- A backfire lights the mist for .13 s. `Outside.flame` holds the length of the flame in metres.
+- A backfire lights road, plants, bodywork and underbody (`beside_flame`, up to 3 m) and the mist around it. `F.flame` = its light per steradian and how far behind the pipe it comes from, out of `src/render/flames.ts` ([fx.md](fx.md#backfires)). In puddles it is mirrored as a flame of its own, so the wet part of the road takes no light from it here. For the car itself (`beside_flame_car`) the flame is a ball of light and no point: from near it also reaches what stands edge-on to it, like the pipe that it comes from, and bare metal shines in it.
 
 ## Wheels in motion
 

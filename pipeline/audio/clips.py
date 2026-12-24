@@ -1,8 +1,8 @@
-"""The recorded sounds of crashes in one file: Opus, one sound behind the other, and a table of where each of them lies.
+"""The recorded sounds of crashes (crash.pack) or backfires (bang.pack) in one file: Opus, one sound behind the other, and a table of where each of them lies.
 
     python pipeline/audio/clips.py FOLDER [public/assets/audio/crash.pack] [rate=80]        plain Python with numpy, needs ffmpeg with libopus, a few seconds
 
-FOLDER holds WAV files, 48 kHz, mono, 16 bit: <name>_<k>.wav, k = version of the same sound, <name> as in src/audio/crash.ts; names that begin with loop_ have to run round without a seam.
+FOLDER holds WAV files, 48 kHz, mono, 16 bit: <name>_<k>.wav, k = version of the same sound, <name> as in src/audio/crash.ts and bangs.ts; names that begin with loop_ have to run round without a seam.
 Where the sounds come from: docs/sounds.md. Meta of the pack: `mark` = sample at which a click lies (decoders may put silence in front, src/audio/clips.ts looks for the click), `at` = name -> [first sample, number of samples] per version."""
 import os, re, subprocess, sys, wave
 sys.dont_write_bytecode = True
@@ -26,7 +26,7 @@ def trim(x):
 names = {}
 for f in sorted(os.listdir(SRC)):
     if m := re.fullmatch(r"(\w+?)_(\d+)\.wav", f): names.setdefault(m[1], []).append((int(m[2]), f))
-click = np.zeros(2 * MARK, np.float32); click[MARK - 24:MARK + 25] = .9 * np.hanning(49); tape, at, n, clips = [click], {}, 2 * MARK, []
+click = np.zeros(4 * MARK, np.float32); click[MARK - 24:MARK + 25] = .9 * np.hanning(49); tape, at, n, clips = [click], {}, len(click), []     # the click is looked for in the first 3 MARK: nothing else may sound there, a bang is louder
 for name, files in names.items():
     at[name] = []
     for _, f in sorted(files):

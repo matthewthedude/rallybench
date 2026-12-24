@@ -6,6 +6,7 @@ Everything that flies around the car: sheets out of puddles, spray of the tyres,
 | --- | --- |
 | `src/render/fx.ts` | class `Effects`: pipelines, the passes, rain and steam; hooks into `renderer.over` |
 | `src/render/spray.ts` | class `Spray`: what one car throws: its emitter, its buffers, dust after its blows, flame, small picture of its mist |
+| `src/render/flames.ts` | class `Flames`: the backfires of one car in numbers: jets, puffs of smoke, light (CPU, no graphics) |
 | `src/fx/emit.ts` | turns the state of the car into a short list of jobs (CPU, no graphics) |
 | `src/fx/common.wgsl` | data, flight of a drop, how a wheel throws water, chance and noise |
 | `src/fx/birth.wgsl` | makes single drops, solid bits and parcels of mist out of the jobs |
@@ -54,7 +55,8 @@ In an online race the opponent has a `Spray` of his own. The shaders are the sam
 | `plough`, `steam` | wheels that slide or spin: water in the direction of the slide, mist where the rubber rubs |
 | `mud`, `leaf` | solid bits: tread on soft ground, leaves that the car whirls up |
 | `mist`, `skin`, `front` | fine mist behind the wheels, off the sheets, beside the bonnet |
-| `haze`, `soot`, flame | exhaust in cold air, dark puff when the throttle opens, event `backfire` |
+| `haze`, `soot` | exhaust in cold air, dark puff when the throttle opens |
+| flame, smoke | event `backfire`, see [below](#backfires) |
 | sparks | a blow or a scrape, many against stone and metal, few against wood: thin streaks in a few jets, a hot head and a tail that glows out, seen in wet road too |
 | glass, paint, plastic, splinters, bark, dirt, stones, leaves, water | the same blow. They leave the place of contact as a crown (`fan`): most of it up over the edge of the bonnet, the rest to both sides. Sizes follow a power law: very many crumbs, a handful of long strips after a hard blow, more than half of the plastic black. Shards of plastic and bark are boxes in which every pixel looks for a bent sheet with a broken edge, so they have a thickness and two sides. They stay on the road and throw a shadow. Pieces of glass are plates, clear in the middle, pale and bright along their broken edge (`rim_at`, `hides`), in the tone of what stays in the frames |
 | dust, spray | at a wall, a stone or a tree a crown around the place of contact, open after .1 to .2 s and gone after 1 to 1.5 s; a second cloud lies low over the ground. Earth and gravel give it their own colour; on asphalt there is little, and in the wet it is mostly grey spray |
@@ -72,6 +74,16 @@ Mist goes into a picture of a sixth of the size: soft parcels with torn outlines
 - `steam_over` puts the finest one over the world inside of `fx over`. Every pixel of the large picture decides by itself how much of the steam lies in front of it, so there are no steps along the edges of the car. Here the wisps come in that are finer than the parcels: a cube of noise that has been stirred by whirls (`steam_torn.wgsl`, made at the start). They lie on a plane across the view at the bonnet, move with the speed that the steam has at this place, and two sets of them take turns. Thin steam is torn into wisps, thick steam stays soft; what moves farther during a picture than a wisp is long has none.
 
 The seconds in `steam.ts` are those of the picture, which lies between two steps of the physics: the states know their own time. Farther than 7 m only every second, fourth or eighth row of the net is worked out, each parcel then stands for more steam. On the way there every second row fades out bit by bit, and the thinnest parcels get thinner in the same way until the next small picture takes over, so no change of detail can be seen. More cars: `FrameInput.others`.
+
+## Backfires
+
+A bang drives a jet of burning gas out of the pipe within a few hundredths of a second, up to .87 m. Then nothing follows: the flame leaves the pipe, tears and burns out after .05 to .12 s, and a puff of smoke is left for .3 to .75 s. The air that streams past the car takes both along. `Flames.step` writes all that down as a few numbers for up to three jets and six puffs, from the clock of the car and the age of the event alone, so it is the same in the replay and stands still in the pause.
+
+- `flame_ray` sums up the light of the gas along the ray, in the full resolution and with the depth of the picture, so the flame lies behind the mud flap where it should and has no edge towards the bumper. The gas is a cone with a round head whose place is stirred by whirls of three sizes, each carried by the one before; it glows in folded sheets, blue at the root, white and yellow in the hot middle, orange where it tears. Between two steps the light is asked for three times: the gas changes evenly there, its light does not.
+- The whirls come out of a cube of random corners (`Effects.corners`, 32³), smoothed by the texture unit. Worked out in the shader they were most of the cost.
+- The smoke is a soft body that is lit by the sky, the sun and the next flame.
+- The same shader draws the flame into the mirrored picture of the wet road.
+- Everything around takes its light from the same numbers (`F.flame`: light per steradian and how far behind the pipe it comes from): road, plants and bodywork ([outside.md](outside.md)), drops, mist and rain (`flame_in_air` in `light.wgsl`), the smoke itself.
 
 Drops of the tyres that hang in the picture instead of making a streak are see-through and dark, and when a blow stops the car, what overtakes it fades (`hangs`, `ahead` in `move.wgsl`): otherwise they stand around the tail like snow.
 

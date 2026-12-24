@@ -6,8 +6,8 @@ import { Scene } from '../src/app/scene';
 const q = new URLSearchParams(location.search), from = q.get('fx') ?? '/src/render/fx.ts', p = readParams(); p.no.push('fx');
 const load = Scene.prototype.load; Scene.prototype.load = async function (loader, loading, without) {
   await load.call(this, loader, loading, without); const { Effects } = await import(/* @vite-ignore */ from), fx = new Effects(this.R); this.gpu.device.pushErrorScope('validation'); await fx.load(loader); const e = await this.gpu.device.popErrorScope(); if (e) console.error('fx:', e.message); this.parts.set('fx', fx); (window as any).__fx = fx; fx.skip = +(q.get('skip') ?? 0);
-  // ?pop=.5: the exhaust goes off in every picture
-  const pop = +(q.get('pop') ?? 0), write = (fx as any).write; if (pop) (fx as any).write = (i: any, ...a: unknown[]) => write.call(fx, { ...i, events: [...(i.events ?? []), { type: 'backfire', strength: pop }] }, ...a);
+  // ?pop=.5: the exhaust goes off every .2 s with this strength
+  const pop = +(q.get('pop') ?? 0), F = this.R.flames, step = F.step.bind(F); let last = -9; if (pop) F.step = i => { const t = i.state?.t ?? 0, now = Math.abs(t - last) >= .2; if (now) last = t; step(now ? { ...i, events: [...(i.events ?? []), { type: 'backfire', strength: pop, wheel: -1, side: 0, t }] } : i); };
 };
 // ?freeze=1: the picture stays as it is after `frames` pictures
 if (q.get('freeze') === '1') { const next = window.requestAnimationFrame.bind(window); let over = false; window.requestAnimationFrame = f => over ? 0 : next(t => { if (window.__ready) over = true; else f(t); }); }

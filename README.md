@@ -97,7 +97,7 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 
 **Two cars.** In the race every computer drives the car of its own player, so it answers at once. The other one arrives as numbers that are some hundredths of a second old, and because the physics is the same to the last bit everywhere, it is driven on from there to the present moment. That is why you can lean on your friend's door at 100 km/h. Before the start the two of you choose whether that is allowed; otherwise the connection decides, and when it is too slow the cars pass through each other. → [race](docs/race.md)
 
-**The car is not a recording.** Five cylinders fire one after the other, gears whine, stones hit the floor: the sound is computed while you drive, on 3 % of one processor core. Only crashes are cut from recordings, 193 pieces from Freesound. → [audio](docs/audio.md), [sources](docs/sounds.md)
+**The car is not a recording.** Five cylinders fire one after the other, gears whine, stones hit the floor: the sound is computed while you drive, on 3 % of one processor core. Only crashes and backfires are cut from recordings from Freesound, 229 pieces. → [audio](docs/audio.md), [sources](docs/sounds.md)
 
 **The letters** of menu and signs were drawn by a program for this game. → [ui](docs/ui.md)
 
@@ -115,7 +115,7 @@ The browser needs to expose steering and pedals on one Gamepad device. Separate 
 | `src/world` | the road as numbers |
 | `functions` | the board of times (Cloudflare Pages) |
 | `pipeline` | turns the film scene into `public/assets` |
-| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `track.test.ts`, `scores.test.ts`, `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts`, `race.test.ts`, `rooms.test.ts`, `leaks.test.ts` and `steam.test.ts` (steam of a broken engine), `moments.test.ts` (nothing leaps from one picture to the next) |
+| `test` | one small page per part: `/test/road.html`, `/test/rain.html`, …; without a browser `node test/physics.test.ts`, `track.test.ts`, `scores.test.ts`, `pace.test.ts` (sharpness), `body.test.ts` (the driver's right hand), `wheel.test.ts`, `online.test.ts`, `race.test.ts`, `rooms.test.ts`, `leaks.test.ts` and `steam.test.ts` (steam of a broken engine), `bangs.test.ts` (backfires), `moments.test.ts` (nothing leaps from one picture to the next) |
 | `tools` | pictures, measurements, a robot that plays, the check before a release |
 
 TypeScript and WGSL. The only package inside the game is [meshoptimizer](https://github.com/zeux/meshoptimizer) (it unpacks the triangles).

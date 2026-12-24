@@ -9,6 +9,7 @@ import { Biquad, BLOCK, clamp, Compressor, db, design, FRAME, Limiter, Matrix, S
 import { Engine, type Drive } from './engine.ts';
 import { BUS, Road } from './road.ts';
 import { Crash } from './crash.ts';
+import { Bangs } from './bangs.ts';
 import { Space, SRC } from './space.ts';
 import { Kit, type SoundData } from './kit.ts';
 import { C, EV, MADE, STEPS } from './controls.ts';
@@ -39,7 +40,7 @@ class Tones {
 const DEEP = .7;
 
 export class Synth {
-  readonly kit: Kit; readonly engine: Engine; readonly road: Road; readonly space: Space; readonly crash: Crash; private sampler: Sampler; private bus: Float32Array[]; private G: Record<string, number>; private tones = new Tones();
+  readonly kit: Kit; readonly engine: Engine; readonly road: Road; readonly space: Space; readonly crash: Crash; readonly bangs = new Bangs(); private sampler: Sampler; private bus: Float32Array[]; private G: Record<string, number>; private tones = new Tones();
   // ---- way of the sound in the cabin
   private pipe: Matrix; private room: Matrix; private tin = F(); private bay = F(); private t = F(); private el = F(); private er = F(); private cl = F(); private cr = F(); private engineComp = new Compressor(-28, 2.6, .012, .10, 8); private boxComp = new Compressor(-17, 1.5, .010, .15, 8, 1); private boxEq: Biquad[]; private tail: Matrix; private tailComp = new Compressor(-27, 2, .012, .12, 8);
   // ---- outside, sum, master
@@ -50,7 +51,7 @@ export class Synth {
   /** called with the sum in the cabin before the recorder (tests) */ meter: ((name: string, l: Float32Array, r: Float32Array) => void) | null = null;
 
   constructor(d: SoundData, warm = true) {
-    const kit = this.kit = new Kit(d), s = this.sampler = new Sampler(kit.sounds(), Array.from({ length: BUS.count }, F), 512); this.bus = s.bus; this.G = kit.g; this.engine = new Engine(kit, s, BUS.clatter, BUS.bang); this.road = new Road(kit, s); this.space = new Space(kit); this.crash = new Crash(); if (d.clips) this.crash.give(d.clips);
+    const kit = this.kit = new Kit(d), s = this.sampler = new Sampler(kit.sounds(), Array.from({ length: BUS.count }, F), 512); this.bus = s.bus; this.G = kit.g; this.engine = new Engine(kit, s, BUS.clatter, BUS.bang); this.road = new Road(kit, s); this.space = new Space(kit); this.crash = new Crash(); if (d.clips) this.crash.give(d.clips); if (d.bangs) this.bangs.give(d.bangs);
     const P = this.pipe = new Matrix(FRAME, 4, 3, 1e-3), R = this.room = new Matrix(FRAME, 10, 2, 1e-3); P.route(0, 0, kit.ir('ir_tinPre')[0]); const a = kit.ir('ir_in_tail'), b = kit.ir('ir_in_pipe'), c = kit.ir('ir_in_tin'), e = kit.ir('ir_in_bay'); for (const o of [0, 1]) { P.route(0, 1 + o, a[o]); P.route(1, 1 + o, b[o]); P.route(2, 1 + o, c[o]); P.route(3, 1 + o, e[o]); }
     ['engine', 'box', 'floor', 'fl', 'fr', 'rl', 'rr', 'roof', 'glass', 'belt'].forEach((k, i) => { const h = kit.ir('ir_at_' + k); R.route(i, 0, h[0]); R.route(i, 1, h[1]); }); this.tail = new Matrix(FRAME, 1, 1, 1e-3); this.tail.route(0, 0, kit.ir('ir_tail')[0]);
     this.boxEq = [design.peq(850, .8, 2.5), design.peq(850, .8, 2.5), design.shelf(2600, 1), design.shelf(2600, 1), design.hp2(36), design.hp2(36)].map(q => new Biquad(q)); const { floor, fl, fr, glass, belt } = this.crash.inside; this.enter = [[BUS.floor, floor], [BUS.fl, fl], [BUS.fr, fr], [BUS.glass, glass], [BUS.belt, belt]]; if (warm) this.warm();
@@ -66,14 +67,14 @@ export class Synth {
   }
   private clear(cabin: boolean, outside: boolean) {
     if (cabin) { this.pipe.clear(); this.room.clear(); for (const b of [...this.boxEq, ...this.bare]) b.reset(); this.engineComp.reset(); this.boxComp.reset(); } if (outside) { this.space.clear(); this.tail.clear(); this.tailComp.reset(); }
-    if (cabin && outside) { this.sampler.clear(); this.crash.clear(); this.glue.reset(); this.low.reset(); for (const b of this.hp) b.reset(); }
+    if (cabin && outside) { this.sampler.clear(); this.crash.clear(); this.bangs.clear(); this.glue.reset(); this.low.reset(); for (const b of this.hp) b.reset(); }
   }
 
   /** State of the car at `time`; events: type, strength, side, wheel, … */
   post(row: ArrayLike<number>, events: ArrayLike<number>, time: number) {
     const R = this.rows, last = R[ROWS - 1], q = R.shift()!; R.push(q); const d = time - last.t; if (this.first || d > .25 || d <= 0) { for (const o of R) { o.t = time - .02; for (let i = 0; i < C.size; i++) o.x[i] = row[i]; } this.clock = time - .02; } else this.gap += (d - this.gap) * .06;
     q.t = time; for (let i = 0; i < C.size; i++) q.x[i] = row[i]; this.age = 0; if (this.first) { this.first = false; this.x.set(q.x); this.jump = q.x[C.jump]; this.inside = q.x[C.inside]; this.engine.snap(q.x[C.rpm]); for (let i = 0; i < 3; i++) this.volume[i] = this.volWas[i] = this.gainOf(i); }
-    for (let i = 0; i < events.length; i++) { if (this.queued >= this.queue.length) break; this.queue[this.queued++] = events[i]; }
+    const Q = this.queue; for (let i = 0; i + 3 < events.length && this.queued + 3 < Q.length; i += 4) { const o = this.queued; this.queued += 4; for (let j = 0; j < 4; j++) Q[o + j] = events[i + j]; if (Q[o] === EV.backfire) Q[o + 2] = time - Q[o + 2]; }
   }
   private gainOf(i: number) { const v = clamp(this.x[C.master + i], 0, 1.2); return i ? v * v : (v / .8) ** 2; }
   beep(kind: number) { if (!this.paused) this.tones.play(kind); }
@@ -106,15 +107,20 @@ export class Synth {
     // ---- which of the two worlds is heard
     const goal = x[C.inside]; if (goal > .5 && this.inside === 0) this.clear(true, false); if (goal < .5 && this.inside === 1) this.clear(false, true); const in0 = this.inside, move = FRAME / (.080 * SR), in1 = this.inside = goal > .5 ? Math.min(1, in0 + move) : Math.max(0, in0 - move), cabin = in0 > 0 || in1 > 0, outside = in0 < 1 || in1 < 1; E.cabin = W.cabin = cabin; W.outside = outside;
     // ---- events
-    for (let i = 0; i + 3 < this.queued; i += 4) { const q = this.queue, k = q[i], s = q[i + 1]; if (k === EV.shiftUp || k === EV.shiftDown) E.shift(k === EV.shiftUp); if (k === EV.backfire) E.backfire(s); W.event(k, s, q[i + 2], q[i + 3]); this.crash.event(k, s, q[i + 2], q[i + 3]); } this.queued = 0;
+    let kept = 0; for (let i = 0; i + 3 < this.queued; i += 4) {
+      const q = this.queue, k = q[i], s = q[i + 1];
+      // a backfire waits for its own moment between two pictures
+      if (k === EV.backfire) { const late = q[i + 2] - this.clock; if (late >= FRAME / SR && late < .25) { q.copyWithin(kept, i, i + 4); kept += 4; } else (this.bangs.ready ? this.bangs.fire(s, late < .25 ? Math.max(0, late) * SR : 0) : E.backfire(s, late < .25 ? Math.max(0, late) * SR : 0)); continue; }
+      if (k === EV.shiftUp || k === EV.shiftDown) E.shift(k === EV.shiftUp); W.event(k, s, q[i + 2], q[i + 3]); this.crash.event(k, s, q[i + 2], q[i + 3]);
+    } this.queued = kept;
     // ---- sources
     for (const b of B) b.fill(0); let moved = false;
     for (let at = 0; at < FRAME; at += BLOCK) {
       if (!this.step()) moved = true; D.rpm = x[C.rpm]; D.throttle = x[C.throttle]; D.boost = x[C.boost]; D.gear = x[C.gear]; D.clutch = x[C.clutch]; D.limiter = x[C.limiter] > .5; D.spark = x[C.cut] > .5 ? 0 : 1; D.speed = x[C.speed]; D.air = x[C.air]; D.jolt = x[C.jolt]; E.block(D, at); W.block(x, at); this.sampler.run(at); const p = at ? this.p1 : this.p0; for (let i = 0; i < 5; i++) p[i] = x[C.lx + i];
     }
-    E.frame(); const K = this.crash, hurt = K.frame(x), vol = this.volume, was = this.volWas; for (let i = 0; i < 3; i++) { was[i] = vol[i]; vol[i] += (this.gainOf(i) - vol[i]) * .15; }
-    // engine and road step back for a moment when it crashes: e, f; the crash itself: c
-    const e0 = was[1] * K.duck0, de = (vol[1] * K.duck1 - e0) / FRAME, f0 = was[2] * K.duck0, df = (vol[2] * K.duck1 - f0) / FRAME, c0 = was[2], dc = (vol[2] - c0) / FRAME;
+    E.frame(); const K = this.crash, hurt = K.frame(x), Z = this.bangs, bang = Z.frame(), vol = this.volume, was = this.volWas; for (let i = 0; i < 3; i++) { was[i] = vol[i]; vol[i] += (this.gainOf(i) - vol[i]) * .15; }
+    // engine and road step back for a moment when it crashes: e, f; the engine alone for a bang in the exhaust; the crash itself: c, the bang: b
+    const b0 = was[1] * K.duck0, b1 = vol[1] * K.duck1, e0 = b0 * Z.duck0, de = (b1 * Z.duck1 - e0) / FRAME, dz = (b1 - b0) / FRAME, f0 = was[2] * K.duck0, df = (vol[2] * K.duck1 - f0) / FRAME, c0 = was[2], dc = (vol[2] - c0) / FRAME;
     if (cabin) {
       const { cl, cr, el, er, bay, tin, t } = this, P = this.pipe, Q = this.room; for (let i = 0; i < FRAME; i++) bay[i] = E.shake[i] * G.shake + E.intake[i] * G.intake + B[BUS.clatter][i] * G.clatter + E.gate[i] * G.gate;
       P.feed(0, E.wall); P.feed(1, E.hot); P.feed(3, bay); P.collect(0, tin); for (let i = 0; i < FRAME; i++) tin[i] = tanh(tin[i]); P.feed(2, tin); P.collect(1, el); P.collect(2, er); this.engineComp.run(el, er, FRAME);
@@ -124,6 +130,8 @@ export class Synth {
       if (hurt) { const { left, right } = K.inside; for (let i = 0; i < FRAME; i++) { const c = c0 + dc * i; cl[i] += left[i] * c; cr[i] += right[i] * c; } }
       // through a hole the engine is heard as it is, not only through the sheet metal
       if (x[C.holeL] + x[C.holeR] > 0) for (const c of [0, 1]) { const y = c ? cr : cl, g = .5 * (x[C.holeL] + x[C.holeR]) * G.engineOut; this.bare[c].run(c ? er : el, t, FRAME); for (let i = 0; i < FRAME; i++) y[i] += t[i] * (e0 + de * i) * g; }
+      // the pipe ends on the right behind
+      if (bang) { const z = Z.inside; for (let i = 0; i < FRAME; i++) { const y = z[i] * (b0 + dz * i); cl[i] += .86 * y; cr[i] += y; } }
       if (this.meter) this.meter('cabin', cl, cr);
       // the recorder in the car: one small microphone close to its limit, so the parts lean on each other
       this.boxComp.run(cl, cr, FRAME); const q = this.boxEq; for (let c = 0; c < 2; c++) { const y = c ? cr : cl; q[c].run(y, y, FRAME); q[2 + c].run(y, y, FRAME); for (let i = 0; i < FRAME; i++) y[i] = tanh(y[i] + .05) - .0499584; q[4 + c].run(y, y, FRAME); }
@@ -131,7 +139,7 @@ export class Synth {
     }
     if (outside) {
       const { ol, or, t } = this, S = this.space.src; ol.fill(0); or.fill(0); this.tail.feed(0, E.wall); this.tail.collect(0, t); for (let i = 0; i < FRAME; i++) t[i] *= G.oTailIn; this.tailComp.run(t, null, FRAME); const sF = S[SRC.front], sR = S[SRC.rear], sB = S[SRC.body], sT = S[SRC.tail], sY = S[SRC.bay], sG = S[SRC.gear], c = B[BUS.clatter];
-      for (let i = 0; i < FRAME; i++) { const e = e0 + de * i, f = f0 + df * i; sT[i] = t[i] * G.oTailOut * e; sY[i] = (E.intake[i] * G.oIntake + c[i] * G.oClatter + E.whistle[i] * G.oWhistle + E.flutter[i] * G.oFlutter + E.gate[i] * G.oGate) * e; sG[i] = E.gears[i] * G.oGear * e; sF[i] = B[BUS.front][i] * f; sR[i] = B[BUS.rear][i] * f; sB[i] = B[BUS.body][i] * f; } if (hurt) for (let i = 0; i < FRAME; i++) sB[i] += K.body[i] * (c0 + dc * i);
+      for (let i = 0; i < FRAME; i++) { const e = e0 + de * i, f = f0 + df * i; sT[i] = t[i] * G.oTailOut * e; sY[i] = (E.intake[i] * G.oIntake + c[i] * G.oClatter + E.whistle[i] * G.oWhistle + E.flutter[i] * G.oFlutter + E.gate[i] * G.oGate) * e; sG[i] = E.gears[i] * G.oGear * e; sF[i] = B[BUS.front][i] * f; sR[i] = B[BUS.rear][i] * f; sB[i] = B[BUS.body][i] * f; } if (hurt) for (let i = 0; i < FRAME; i++) sB[i] += K.body[i] * (c0 + dc * i); if (bang) for (let i = 0; i < FRAME; i++) sT[i] += Z.out[i] * (b0 + dz * i);
       const p = this.p1, d = Math.max(1, Math.hypot(p[0], p[1], p[2] - .4)), over = loss(d) - L10, tail = x[C.still] > .5 ? 0 : sst(.2, .9, -p[1] / d) * (1 - sst(10, 25, d)); this.exhaust += (tail - this.exhaust) * (in0 >= 1 || x[C.shot] !== this.shot ? 1 : .012); this.shot = x[C.shot]; const want = db(OUTSIDE.level + over * (over < 0 ? OUTSIDE.close : x[C.still] > .5 ? OUTSIDE.stands : OUTSIDE.far) - OUTSIDE.exhaust * this.exhaust); this.space.run(this.p0, this.p1, x[C.shot], x[C.open], x[C.still] > .5 ? 1.2 : .92, want, ol, or);
       const g0 = Math.cos(Math.PI / 2 * in0), dg = (Math.cos(Math.PI / 2 * in1) - g0) / FRAME; for (let i = 0; i < FRAME; i++) { const g = g0 + dg * i, f = (f0 + df * i) * g, w = cabin && in0 > 0 && in1 > 0 && goal > .5 ? 0 : 1; L[i] += ol[i] * g + (B[BUS.woodL][i] + B[BUS.windL][i] * w) * f; R[i] += or[i] * g + (B[BUS.woodR][i] + B[BUS.windR][i] * w) * f; }
     }

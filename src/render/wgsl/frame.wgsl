@@ -11,13 +11,15 @@ struct Frame {
   mirrorPlane: vec4f,                   // plane of the road for the mirrored picture: n, d  (dot(n, world) + d = 0)
   wind: vec3f, frame: u32,              // wind at the plants, m/s; frame counter
   carSD: vec2f, speed: f32, dt: f32,
-  lamps: vec4f,                         // head lamps, lamp pod, brake lamps, tail lamps: 0..1
+  lamps: vec4f,                         // head lamps, lamp pod, brake lamps, tail lamps: 0..1, as if none were broken
   // online race (src/render/two.ts): the other car, 0 everywhere else
   otherPos: vec3f, other: f32,          // its place; how clearly it can be seen, 0..1
   otherX: vec3f, his: f32,              // 1 = these are the numbers for drawing the car of the opponent: "the car" is his, "the other" the own one
-  otherY: vec3f, spareY: f32,
-  otherZ: vec3f, spareZ: f32,
+  otherY: vec3f, burns: u32,            // the lamps of the car that still burn, one bit each (burning() in src/damage/parts.ts)
+  otherZ: vec3f, otherBurns: u32,       // those of the other car
   otherLamps: vec4f,
+  flame: vec2f,                         // flames at the exhaust (src/render/flames.ts): their light per steradian, how far behind the mouth it comes from
+  otherFlame: vec2f,                    // the same for the other car
 }
 
 struct View {
@@ -44,6 +46,8 @@ struct View {
 @group(0) @binding(5) var blueNoise: texture_2d<f32>;
 
 fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
+/** What still burns at the front: share of the head lamps, share of the pod, places of the outermost ones left and right, m. */
+fn front_lamps(bits: u32) -> vec4f { let x = array<f32, 6>(-.5575, -.292, -.0975, .0975, .292, .5575); return vec4f(f32(countOneBits(bits & 33u)) * .5, f32(countOneBits(bits & 30u)) * .25, x[firstTrailingBit((bits & 63u) | 32u)], x[firstLeadingBit((bits & 63u) | 1u)]); }
 fn sq(x: f32) -> f32 { return x * x; }
 fn lum(c: vec3f) -> f32 { return dot(c, vec3f(.2126, .7152, .0722)); }
 fn srgb_to_linear(c: vec3f) -> vec3f { return select(pow((c + .055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(.04045)); }

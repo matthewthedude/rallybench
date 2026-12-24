@@ -10,10 +10,12 @@ struct FxFrame {
   puffs: vec4u,                         // mist: the same
   jobs: vec4u,                          // jobs for drops, for mist, first job for mist, clouds after a blow
   mist: vec4f,                          // size of the mist picture, 1 / size
-  lens: vec4f,                          // radius of the opening of the lens, 1 / distance where it is sharp, log2 of the distance of the car, light of the flame at the exhaust
-  flame: vec4f,                         // its length, which shape, strength; how much detail there may be, 0 .. 1
+  lens: vec4f,                          // radius of the opening of the lens, 1 / distance where it is sharp, log2 of the distance of the car; free
+  flame: vec4f,                         // flames at the exhaust, puffs of smoke; free; how much detail there may be, 0 .. 1
   veil: vec4f,                          // mist behind the car that shows no parcels: area per metre of its way, bend of the way, speed, how far it reaches
   steam: vec4f,                         // the largest of the small pictures of the steam: width, height; pixels that a parcel is wide at least in the finest one that is in use; which one that is
+  flames: array<vec4f, 6>,              // two for each flame (src/render/flames.ts): how far its tip and its end are behind the mouth, brightness, pattern; how far the tip is carried to the right and up, age 0 .. 1, width
+  smokes: array<vec4f, 12>,             // two for the smoke of each bang: its middle seen from the mouth (right, behind, up), pattern; half length without its ends, half width, how dense, how bright its stuff is
 }
 @group(1) @binding(0) var<uniform> X: FxFrame;
 

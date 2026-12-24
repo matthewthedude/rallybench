@@ -1,5 +1,5 @@
 // The car: vertices, light, materials. Needs car_common in front of it.
-struct SetU { prt: array<vec4f, 6>, ind: array<vec4f, 6>, fill: f32, emit: f32, inside: f32, plain: f32, morphFirst: u32, morphCount: u32, morphScale: f32, morphAngles: u32, gripFirst: u32, gripCount: u32 }
+struct SetU { prt: array<vec4f, 6>, ind: array<vec4f, 6>, fill: f32, emit: f32, inside: f32, plain: f32, morphFirst: u32, morphCount: u32, morphScale: f32, morphAngles: u32, gripFirst: u32, gripCount: u32, below: f32 }
 @group(2) @binding(0) var tBase: texture_2d<f32>;
 @group(2) @binding(1) var tNrm: texture_2d<f32>;
 @group(2) @binding(2) var tOrm: texture_2d<f32>;
@@ -88,10 +88,16 @@ fn material(i: CarOut) -> Mat {
   var m: Mat; let b = textureSampleBias(tBase, linearClamp, i.uv, -.5); let q = textureSampleBias(tNrm, linearClamp, i.uv, -.5); let o = textureSampleBias(tOrm, linearClamp, i.uv, -.5); m.base = b.rgb; m.coat = o.r; m.rough = clamp(o.g, .03, 1); m.metal = o.b; m.cavity = q.b;
   m.g = normalize(i.normal); m.r = m.g; let t = normalize(i.tangent.xyz - m.g * dot(m.g, i.tangent.xyz)); let bt = cross(m.g, t) * i.tangent.w; let k = q.rg * 2 - 1; let z = sqrt(max(1 - dot(k, k), .02)); m.n = normalize(t * k.x + bt * k.y + m.g * z); return m;
 }
+/** Light from below for a car that is off its wheels: its light maps know only the ground under a standing one. q: all of the light from there, its share on the right, ahead (first terms of its course round the car). w = how open the point is. */
+fn below_light(q: vec3f) -> vec4f {
+  let turns = array<vec2f, 8>(vec2f(0, 1), vec2f(.70711, .70711), vec2f(1, 0), vec2f(.70711, -.70711), vec2f(0, -1), vec2f(-.70711, -.70711), vec2f(-1, 0), vec2f(-.70711, .70711)); let side = (q.yz * 2 - q.x) * 2; var o = vec4f(0);
+  for (var k = 0u; k < 8u; k++) { let T = max(q.x + dot(side, turns[k]), 0) * .125 * select(C.below1[k & 3u], C.below0[k & 3u], k < 4u); o += vec4f(lobes[k].rgb * T, T); } return o;
+}
 /** Everything that reaches the eye from a point of the car. */
 fn car_shade(i: CarOut, m: Mat) -> vec3f {
   let v = normalize(to_car(-i.rel)); var n = m.n; if (dot(n, v) < .02) { n = normalize(n + v * (.02 - dot(n, v)) * 1.02); } let NoV = max(dot(n, v), .02); let F0 = mix(vec3f(.04), m.base, m.metal); let body = m.base * (1 - m.metal);
   var L: Lit; if (U.plain > .5) { L = plain_light(n, m.g, v, m.rough, NoV, m.cavity); } else { L = lobe_light(i.uv, n, m.r, v, m.rough, NoV); } var soft = L.diffuse; let inside = U.inside > .5; let fq = textureSample(tFill, linearClamp, i.uv).rgb; soft += fq * fq * U.fill * C.fill;
+  if (U.below > 0 && C.below0.x > 0) { let b = below_light(fq * fq); soft += b.rgb; L.open += b.w; }
   if (C.sun > 0) { soft += indirect_sun(i.uv) * C.sun; }
   let r = reflect(-v, n); let hor = sat(1 + 1.2 * dot(r, m.g)); let eb = env_brdf(m.rough, NoV); var mirror: vec3f; let occ = m.cavity * hor * hor;
   if (inside) { mirror = inside_mirror(i.p, r, m.rough) * occ; } else { mirror = outside_mirror(r, m.rough) * occ * sat(L.open * 1.15 + .05); }
@@ -104,8 +110,8 @@ fn car_shade(i: CarOut, m: Mat) -> vec3f {
       let sh = own_shadow(i.p, m.g, i.pos.xy); if (sh > .002) { let h = normalize(l + v); let e = C.sunColor * C.sun * sh * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy); c += e * (body / PI + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(m.rough, .09))); if (m.coat > .01) { let hc = sat(dot(m.g, h)); c += e * m.coat * fresnel1(.04, sat(dot(v, h))) * ggx(hc, max(dot(m.g, l), .01), NoV, max(film, .1)); } }
     }
   }
-  // the lamps of the car behind, in a race
-  if (!inside) { c += body * m.cavity * beside_other(i.rel, to_world(n)); }
+  // the lamps of the car behind, in a race, and the flame at the own exhaust
+  if (!inside) { c += m.cavity * (body * beside_other(i.rel, to_world(n)) + beside_flame_car(i.p, n, v, body, F0, m.rough)); }
   return c;
 }
 /** Alpha of the picture = which part of the car this is, for the anti-aliasing: (node + 1) / 64. Parts that hang loose (nodes from 64 on) go with the bodywork, those on the road (bit 22) belong to the world. All of the car of the opponent is .875. */

@@ -4,7 +4,8 @@
  *    FrameInput: road = plane of the road in front of the camera (normal up), cut = true after a jump                                                 */
 import type { Loader } from '../core/loader';
 import { shader, target } from '../core/gpu';
-import { halton, mat4, transformPoint, type Mat4 } from '../core/math';
+import { halton, mat4, type Mat4 } from '../core/math';
+import { Below } from './below';
 import { DEPTH, HDR, VIEW_BYTES, entry, layoutOf } from './layouts';
 import type { FrameInput, WorldView } from './parts';
 import type { Renderer } from './renderer';
@@ -19,8 +20,6 @@ import lightCode from './wgsl/probe_light.wgsl?raw';
 /** The mirrored picture is wider than the screen by this factor and as high as this many screens; its upper border follows the horizon, because nothing above it is ever looked up. Needs a ground shader that asks mirror_uv() for the place, else the picture covers just the screen. */
 const WIDE = 1.16, HIGH = 1.12, FREE = groundCode.includes('mirror_uv(');
 const CUBE = 128, LEVELS = 7, PANO_W = 256, PANO_H = 128, PANO_LEVELS = 8, TAPS = 24, NEAR = .5;
-/** Middle of the cube in car space: top of the windscreen. */
-const CENTRE = [0, .3, 1.35];
 /** One face is drawn per frame, the one that has waited longest; up and down change slowly and come less often. */
 const HURRY = [1, 1, 1, 1, .5, .25];
 /** Plants that can be seen in the small pictures; moss, leaves and stones on the ground only cost time there. */
@@ -53,7 +52,7 @@ export class Probes {
   private faces: [WorldView, WorldView]; private view: WorldView; private raw: GPUTexture; private chain: GPUTexture; private faceColor: GPUTexture; private faceDepth: GPUTexture; private mirrorColor: GPUTexture | null = null; private mirrorDepth!: GPUTexture; private tiny: GPUTexture;
   private pipes: Record<string, GPUComputePipeline> = {}; private facePipe: GPURenderPipeline; private mirrorPipe: GPURenderPipeline; private finishLayout: GPUBindGroupLayout; private cubeLayout: GPUBindGroupLayout; private lobeLayout: GPUBindGroupLayout; private panoLayout: GPUBindGroupLayout; private blurLayout: GPUBindGroupLayout;
   private cubeUni: GPUBuffer[]; private lobeUni: GPUBuffer; private panoUni: GPUBuffer[]; private faceGroup: GPUBindGroup; private cubeGroups: GPUBindGroup[] = []; private lobeGroup: GPUBindGroup; private panoGroups: GPUBindGroup[] = []; private mirrorGroup!: GPUBindGroup; private blurGroups: GPUBindGroup[] = [];
-  private around!: GPUBindGroup; private aroundCube: GPUBindGroup; private shot: number[][] = FACES.map(() => [0, 0, 0, 0]); private centre = [0, 0, 0]; private before: number[] | null = null; private wait = [0, 0, 0, 0, 0, 0]; private drawn: number[] = []; private count = 0; private cubeData = new Float32Array(28); private lobeData = new Float32Array(36); private mirrored = false;
+  private around!: GPUBindGroup; private aroundCube: GPUBindGroup; private shot: number[][] = FACES.map(() => [0, 0, 0, 0]); private centre = [0, 0, 0]; private before: number[] | null = null; private wait = [0, 0, 0, 0, 0, 0]; private drawn: number[] = []; private count = 0; private cubeData = new Float32Array(28); private lobeData = new Float32Array(36); private mirrored = false; private below = new Below();
 
   constructor(private R: Renderer) {
     const d = R.gpu.device, U = GPUTextureUsage, { tex, uni, sto, rw } = entry, storage = U.TEXTURE_BINDING | U.STORAGE_BINDING | U.COPY_SRC | U.COPY_DST, C = 4, cubeTex = (label: string, mips: number, usage: number) => target(d, { w: CUBE, h: CUBE, layers: 6, mips, format: HDR, usage, label });
@@ -105,7 +104,7 @@ export class Probes {
 
   // ---------------------------------------------------------------- every frame
   prepare(i: FrameInput) {
-    const R = this.R, q = R.gpu.queue, now = transformPoint(i.car, CENTRE), was = this.before, jump = !was || !!(i as { cut?: boolean }).cut || Math.hypot(now[0] - was[0], now[1] - was[1], now[2] - was[2]) > 8; if (jump) { for (const s of this.shot) s[3] = 0; this.wait = [4, 3, 6, 5, 2, 1]; }
+    const R = this.R, q = R.gpu.queue, now = this.below.lookout(i.car), was = this.before, jump = !was || !!(i as { cut?: boolean }).cut || Math.hypot(now[0] - was[0], now[1] - was[1], now[2] - was[2]) > 8; if (jump) { for (const s of this.shot) s[3] = 0; this.wait = [4, 3, 6, 5, 2, 1]; }
     this.centre = now; const best = () => { const f = this.wait.indexOf(Math.max(...this.wait)); this.wait[f] = 0; return f; }; this.drawn = []; if (this.options.cube) { if (!jump) HURRY.forEach((h, f) => this.wait[f] += h); this.drawn.push(best()); if (this.shot.some(s => !s[3])) this.drawn.push(best()); }
     this.drawn.forEach((f, k) => { this.shot[f] = [...now, 1]; const [r, u, w] = FACES[f], v = this.faces[k]; v.data.reset(); v.data.set([...r, 0, ...u, 0, -w[0], -w[1], -w[2], 0, ...now, 1], { tanX: 1, tanY: 1, near: NEAR }, CUBE, CUBE, 0, 0, 2, i.lodScale * this.options.lodCube); R.writeView(v.slot); });
     const f = this.cubeData, share = jump ? 1 : 1 - Math.exp(-Math.max(i.dt, 1 / 240) / .035); this.shot.forEach((s, k) => f.set([now[0] - s[0], now[1] - s[1], now[2] - s[2], s[3]], k * 4)); f.set(was && !jump ? [now[0] - was[0], now[1] - was[1], now[2] - was[2], share] : [0, 0, 0, 1], 24); q.writeBuffer(this.cubeUni[0], 0, f); this.before = [...now];

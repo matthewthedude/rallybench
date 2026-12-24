@@ -34,6 +34,7 @@ fn beside_sky(rel: vec3f) -> f32 { let p = beside(rel); if (p.z > .9 || p.z < -2
 // ---- lamps. Numbers of the film (lamps.py): light per steradian = main beam + wide part + stray light, colours, places.
 const BESIDE_WARM = vec3f(1, .832, .57);
 const BESIDE_RED = vec3f(1, .045, .015);
+const BESIDE_FIRE = vec3f(1, .43, .115);
 const BESIDE_FRONT = array<vec4f, 4>(vec4f(-.5575, 1.95, .6065, 0), vec4f(-.195, 2.02, .6395, 1), vec4f(.195, 2.02, .6395, 1), vec4f(.5575, 1.95, .6065, 0));   // head lamps, two pairs of the lamp pod
 /** Head lamp (x) or a pair of the pod (y = 1) in the direction d (car space, any length). */
 fn beside_beam(d: vec3f, pod: f32) -> f32 {
@@ -45,29 +46,51 @@ const BESIDE_GAIN = .35;                                                    // o
 const BESIDE_SHINE = .13;                                                   // share of it in the reflections: their peaks would burn out
 /** Tail lamp: light per steradian straight behind the car. */
 fn beside_tail() -> f32 { return 1.6 * (.0724 * F.lamps.w + .393 * F.lamps.z); }
+/** One lamp or pair in beside_lamps_ground(): how much of it burns, and how far sideways what is left of a pair lies. */
+fn beside_burns(k: i32, ahead: bool) -> vec2f {
+  if (!ahead) { return vec2f(f32((F.burns >> u32(6 + k)) & 1u), 0); } if (k == 0 || k == 3) { return vec2f(f32((F.burns >> select(0u, 5u, k == 3)) & 1u), 0); }
+  let two = F.burns >> u32(2 * k - 1); let a = f32(two & 1u); let b = f32((two >> 1u) & 1u); return vec2f((a + b) * .5, (b - a) * .0975);
+}
 /** Is this point (car space) one that the lamps can reach at all? 1 = in front of the car, -1 = behind it, 0 = no. */
 fn beside_reach(p: vec3f) -> i32 {
-  if (p.y > 2.05) { return select(0, 1, F.lamps.x + F.lamps.y > 0 && p.y < 80 && abs(p.x) < 3 + p.y && abs(p.z) < 2 + p.y * .7); }
-  return select(0, -1, F.lamps.w + F.lamps.z > 0 && p.y < -1.92 && p.y > -14 && abs(p.x) < 7);
+  if (p.y > 2.05) { return select(0, 1, F.lamps.x + F.lamps.y > 0 && (F.burns & 63u) != 0 && p.y < 80 && abs(p.x) < 3 + p.y && abs(p.z) < 2 + p.y * .7); }
+  return select(0, -1, F.lamps.w + F.lamps.z > 0 && (F.burns & 192u) != 0 && p.y < -1.92 && p.y > -14 && abs(p.x) < 7);
+}
+/** The flame at the exhaust as p (car space) sees it: way to it in car space, light that arrives there on a plate that faces it. Nothing farther away than three metres. */
+fn beside_flame(p: vec3f) -> vec4f {
+  let d = vec3f(.413, -1.8585 - F.flame.y, .33) - p; let d2 = dot(d, d); if (F.flame.x <= 0 || d2 > 9) { return vec4f(0, 0, 1, 0); }
+  let r = 1 - d2 / 9; return vec4f(d / sqrt(d2 + 1e-4), F.flame.x * r * r / (d2 + .035));
+}
+/** What the flame lights up on the car itself, seen from v (all in car space). body: matt share of the colour, F0: what the surface mirrors, nearly all of it for bare metal. The flame is a ball of light and no point:
+ *  from near it also reaches what stands edge-on to it, like the pipe that it comes from, and a smooth surface shows it as a wide patch. */
+fn beside_flame_car(p: vec3f, n: vec3f, v: vec3f, body: vec3f, F0: vec3f, rough: f32) -> vec3f {
+  let q = beside_flame(p); if (q.w <= 0) { return vec3f(0); } let d = vec3f(.413, -1.8585 - F.flame.y, .33) - p; let s = min(.12 * inverseSqrt(dot(d, d) + 1e-4), .7); let c = dot(q.xyz, n);
+  let low = max(c + s, 0); let NoL = select(low * low / (4 * s), c, c > s); if (NoL <= 0) { return vec3f(0); } let h = normalize(q.xyz + v);
+  return BESIDE_FIRE * (q.w * NoL) * (body * .31830989 + fresnel(F0, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, max(dot(n, v), .02), min(sqrt(rough * rough + .5 * s), 1)));
 }
 /** Light of the lamps that the ground at rel sends to the eye (v). n, albedo: the matt body; m, coat, rough: the film of water; w, sheet, still: normal, share and roughness of standing water. */
 fn beside_lamps_ground(rel: vec3f, v: vec3f, n: vec3f, albedo: vec3f, m: vec3f, coat: f32, rough: f32, w: vec3f, sheet: f32, still: f32) -> vec3f {
-  let p = beside(rel); let where_ = beside_reach(p); if (where_ == 0) { return vec3f(0); } var sum = vec3f(0); let count = select(2, 4, where_ > 0);
+  let p = beside(rel); let where_ = beside_reach(p); var fire = vec3f(0);
+  // only what the matt ground throws back: the flame itself is in the mirrored picture
+  if (F.flame.x > 0) { let q = beside_flame(p); fire = BESIDE_FIRE * albedo * (q.w * max(dot(n, F.carX * q.x + F.carY * q.y + F.carZ * q.z), 0) * .31830989 * (1 - sheet)); }
+  if (where_ == 0) { return fire; } var sum = vec3f(0); let count = select(2, 4, where_ > 0);
   let NcV = max(dot(m, v), .02); let NwV = max(dot(w, v), .02);
   for (var k = 0; k < count; k++) {
-    var at = vec3f(-.66 + 1.32 * f32(k), -1.90, .69); var pod = 0.0; if (where_ > 0) { let q = BESIDE_FRONT[k]; at = q.xyz; pod = q.w; }
-    let d = p - at; let d2 = dot(d, d) + .01; let far = sqrt(d2); var e = 0.0; if (where_ > 0) { e = beside_beam(d, pod); } else { e = beside_tail() * max(-d.y / far, 0); } e /= d2; if (e < .0008) { continue; }
+    let on = beside_burns(k, where_ > 0); if (on.x <= 0) { continue; } var at = vec3f(-.66 + 1.32 * f32(k), -1.90, .69); var pod = 0.0; if (where_ > 0) { let q = BESIDE_FRONT[k]; at = q.xyz; at.x += on.y; pod = q.w; }
+    let d = p - at; let d2 = dot(d, d) + .01; let far = sqrt(d2); var e = 0.0; if (where_ > 0) { e = beside_beam(d, pod); } else { e = beside_tail() * max(-d.y / far, 0); } e *= on.x / d2; if (e < .0008) { continue; }
     let l = -(F.carX * d.x + F.carY * d.y + F.carZ * d.z) / far; let h = normalize(l + v); let f = fresnel1(.02, sat(dot(v, h))); let NoL = max(dot(n, l), 0); let NcL = max(dot(m, l), 0); let NwL = max(dot(w, l), 0);
     let soft = .018 / far;                                                   // size of the lens as an angle: it widens the shine a little
     sum += e * (NoL * lum(albedo) * .31830989 * (1 - sheet) * select(.45, 1.0, where_ > 0) + f * select(1.0, BESIDE_SHINE, where_ > 0) * (NcL * coat * (1 - sheet) * ggx(sat(dot(m, h)), NcL, NcV, sqrt(rough * rough + soft)) + NwL * sheet * ggx(sat(dot(w, h)), NwL, NwV, sqrt(still * still + soft))));
   }
-  return sum * select(BESIDE_RED, BESIDE_WARM, where_ > 0);
+  return fire + sum * select(BESIDE_RED, BESIDE_WARM, where_ > 0);
 }
 /** Light of the lamps on other things (plants, stones, posts): irradiance / pi for the normal n, soft = 1 for leaves that take light from everywhere. Multiply it by the albedo. */
 fn beside_lamps(rel: vec3f, n: vec3f, soft: f32) -> vec3f {
-  let p = beside(rel); let where_ = beside_reach(p); if (where_ == 0) { return vec3f(0); } let ahead = where_ > 0; let d = p - select(vec3f(0, -1.90, .69), vec3f(0, 2, .625), ahead); let d2 = dot(d, d) + .15; let far = sqrt(d2);
+  let p = beside(rel); let where_ = beside_reach(p); var fire = vec3f(0);
+  if (F.flame.x > 0) { let q = beside_flame(p); fire = BESIDE_FIRE * (q.w * max(mix(dot(n, F.carX * q.x + F.carY * q.y + F.carZ * q.z), .5, soft * .6), 0) * .31830989); }
+  if (where_ == 0) { return fire; } let ahead = where_ > 0; let b = front_lamps(F.burns); let tail = vec2f(f32((F.burns >> 6u) & 1u), f32((F.burns >> 7u) & 1u)); let d = p - select(vec3f((tail.y - tail.x) * .62, -1.90, .69), vec3f((b.z + b.w) * .5, 2, .625), ahead); let d2 = dot(d, d) + .15; let far = sqrt(d2);
   let l = -(F.carX * d.x + F.carY * d.y + F.carZ * d.z) / far; let g = max(mix(dot(n, l), .5, soft * .6), 0) * .31830989 / d2;
-  if (ahead) { return BESIDE_WARM * (g * 2 * (beside_beam(d, 0) + beside_beam(d, 1))); } return BESIDE_RED * (g * 2 * beside_tail() * max(-d.y / far, 0));
+  if (ahead) { return fire + BESIDE_WARM * (g * 2 * (beside_beam(d, 0) * b.x + beside_beam(d, 1) * b.y)); } return fire + BESIDE_RED * (g * (tail.x + tail.y) * beside_tail() * max(-d.y / far, 0));
 }
 /** What the lamps of the other car send to a car, for the normal n: only in a race (two.ts). */
 fn beside_other(rel: vec3f, n: vec3f) -> vec3f { return vec3f(0); }

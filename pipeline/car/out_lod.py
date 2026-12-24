@@ -17,14 +17,14 @@ ERR = [(r"BACK_", 1.6, 8), (r"BONNET$|MIRROR_|AUX_SHELL|AUX_RIM|VENT_LOUVRE|SEAL
        (r"fast_|BADGE|txt|LOCK|HATCH_HINGE|DOOR_HINGE|TOW|SWITCH|MASTER|EXTING|AERIAL_BASE", .5, 8), (r"GLASS|DECAL|HEAD_LENS|AUX_LENS", .25, 1.5), (r"TAIL_|CORNER_", .5, 2.5), (r"BUMPER_[FR]_FACE|MONO|WING|SKIRT|FRONT_LIP|DUCKTAIL|SPOILER|ROOF", .40, 1.8)]
 
 
-def prepare():
+def prepare(err=None):
     z = np.load(path("charts.npz")); k = z["role"] == 0; uvt = np.load(path("atlas.npz"))["uv"][k]; T, CN, obj, chart = z["T"][k], z["CN"][k].astype(float), z["obj"][k], z["chart"][k]; V, names, nodes = z["V"], [str(n) for n in z["names"]], [str(n) for n in z["nodes"]]
     val, first = np.unique(chart.repeat(3).astype(np.int64) * len(V) + T.ravel(), return_inverse=True); n = len(val); C = CN.reshape(-1, 3)
     mean = np.stack([np.bincount(first, C[:, i], n) for i in range(3)], 1); mean /= np.linalg.norm(mean, axis=1, keepdims=True) + 1e-20; far = (mean[first] * C).sum(1) < .62; q = np.round(C * 1.2).astype(np.int64) @ [1, 4, 16] + 100; val, first = np.unique(first * 256 + np.where(far, q, 0), return_inverse=True); n = len(val)
     N = np.stack([np.bincount(first, C[:, i], n) for i in range(3)], 1); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-20; P = np.zeros((n, 3), np.float32); P[first] = V[T.ravel()]; Q = np.zeros((n, 2), np.float32); Q[first] = uvt.reshape(-1, 2); I = first.reshape(-1, 3).astype(np.uint32); vo, vid = np.zeros(n, np.int32), np.zeros(n, np.int32); vo[first] = obj.repeat(3); vid[first] = T.ravel(); log(n, "vertices", len(I), "triangles before")
     order = np.argsort(obj, kind="stable"); I, ob = I[order], obj[order]; g = []; ids, st = np.unique(ob, return_index=True); en = np.append(st[1:], len(ob))
     for i, a, b in zip(ids, st, en):
-        e0, e1 = next(((x, y) for rx, x, y in ERR if re.match(rx, base_name(names[i]))), (.45, 3)); g.append(dict(name=names[i], id=int(i), first=int(a) * 3, count=int(b - a) * 3, e0=e0 * 1e-3 * o_["k0"], wn0=.9, wu0=700, e1=e1 * 1e-3 * o_["k1"], wn1=.6, wu1=500))
+        e0, e1 = next(((x, y) for rx, x, y in err or ERR if re.match(rx, base_name(names[i]))), (.45, 3)); g.append(dict(name=names[i], id=int(i), first=int(a) * 3, count=int(b - a) * 3, e0=e0 * 1e-3 * o_["k0"], wn0=.9, wu0=700, e1=e1 * 1e-3 * o_["k1"], wn1=.6, wu1=500))
     write_pack(path("lod_in.pack"), dict(groups=g, names=names, nodes=nodes), dict(pos=P, nrm=N.astype(np.float32), uv=Q, obj=vo, vid=vid, idx=I))
 
 
@@ -102,6 +102,7 @@ def finish():
     log("hero triangles", int(hero.sum()))
 
 
+if __name__ != "__main__": o_["step"] = ""                                        # floor_lod.py takes the functions from here
 if o_["step"] in ("all", "prepare"): prepare()
 if o_["step"] == "all": subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "out_lod.mjs"), path("lod_in.pack"), path("lod_out.pack")], check=True)
 if o_["step"] in ("all", "finish"): finish()

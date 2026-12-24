@@ -41,7 +41,7 @@ Brightness of the road against the film (same camera, 25 fields per picture, 0 t
 
 ## The cube around the car
 
-128 pixels per face, middle in car space (0, .3, 1.35) = top of the windscreen, the car itself is left out. One face is drawn per frame, the one that has waited longest (up and down half and a quarter as often); after a jump two per frame until all six exist. Every frame all six are put together again for the present place: each direction follows the stored distance, so nothing sticks to a moving car, and the result is mixed with the last one (35 ms). Level = roughness * 6.
+128 pixels per face, middle in car space (0, .3, 1.35) = top of the windscreen, the car itself is left out. On its roof the car would have that place in the road, so it stays .65 m above it (`Below.lookout`, [car_under.md](car_under.md)). One face is drawn per frame, the one that has waited longest (up and down half and a quarter as often); after a jump two per frame until all six exist. Every frame all six are put together again for the present place: each direction follows the stored distance, so nothing sticks to a moving car, and the result is mixed with the last one (35 ms). Level = roughness * 6.
 
 The road in the cube (`road_simple`) takes its shine from the cube of the last frame. That matters: half of what the lower side of the car and the cabin roof see is wet road.
 
